@@ -1,0 +1,15 @@
+# Downloaded upstream models/code — fetch with scripts/fetch_upstream.py
+third_party/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Build outputs
+out/
+build/
+dist/
+node_modules/
+*.zip
+*.xpi

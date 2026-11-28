@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bgmtts bench</title>
+<pre id="out">running…</pre>
+<script type="module">
+// Times each stage of the pipeline on the main thread (no worker). Open with and without cross-origin isolation.
+import * as ort from "../vendor/ort/ort.wasm.min.mjs";
+import { BgmTTS, urlLoader } from "./engine.js";
+
+const q = new URLSearchParams(location.search);
+ort.env.wasm.wasmPaths = new URL("../vendor/ort/", import.meta.url).href;
+ort.env.wasm.numThreads = Number(q.get("threads") || 1);
+const tts = await BgmTTS.create({ ort, load: urlLoader(new URL("../assets/", import.meta.url)) });
+const text = "Днес е 28 ноември 2026 г. Времето е хубаво и слънчево.";
+const t = (f) => async (...a) => { const t0 = performance.now(); const r = await f(...a); return [r, performance.now() - t0]; };
+const res = { isolated: crossOriginIsolated, threads: ort.env.wasm.numThreads };
+for (let round = 0; round < 2; round++) {
+  const [st, tStress] = await t((x) => tts.stressText(x))(text);
+  const s = st.text;
+  const [ipa, tIpa] = await t((x) => tts.ipa(x))(s);
+  // text encoder alone
+  const ids = [0, ...[...ipa].map((c) => tts.sym.get(c)).filter((i) => i !== undefined)];
+  const V = { voice: tts._i64([0], [1]) };
+  const [r1, tText] = await t(() => tts.textSess.run({ tokens: tts._i64(ids, [1, ids.length]), ...V }))();
+  const [, tAll] = await t((x) => tts.synthSentence(x))(s);
+  Object.assign(res, { round, tStress, tIpa, tText, tSynthSentence: tAll, tDecoderApprox: tAll - tText });
+}
+window.__bench = res;
+document.getElementById("out").textContent = JSON.stringify(res, null, 1);
+</script>

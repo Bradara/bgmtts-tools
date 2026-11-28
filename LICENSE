@@ -1,0 +1,16 @@
+BGMTTS — Bulgarian text-to-speech for browsers and operating systems
+Copyright (c) 2026 the BGMTTS contributors
+
+Licensed under the Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0).
+Full legal text: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+You may share and adapt this work for non-commercial purposes, provided you give appropriate credit,
+link to the license and indicate if changes were made. Commercial use is not permitted.
+
+This project is built on bgmtts by monydochev (https://huggingface.co/monydochev/bgmtts), licensed under
+CC BY-NC 4.0, which covers its models, stress dictionary, code and sample recordings. The files in
+core/upstream/ are copied unchanged from https://huggingface.co/spaces/monydochev/bgmtts-demo, and
+core/engine.js is derived from that demo's js/worker.js. The models were trained on BRAIN++, the Bulgarian
+AI Factory (https://brainplusplus.bg/).
+
+Please do not use the voices to impersonate real people or to create misleading content.

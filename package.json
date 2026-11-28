@@ -1,0 +1,32 @@
+{
+  "name": "bgmtts-tools",
+  "private": true,
+  "version": "0.1.2",
+  "description": "Bulgarian TTS (bgmtts) for browsers and operating systems",
+  "license": "CC-BY-NC-4.0",
+  "type": "module",
+  "scripts": {
+    "fetch": "python -I scripts/fetch_upstream.py",
+    "assets": "python -I scripts/build_assets.py",
+    "test": "node --test core/test/*.test.js",
+    "compare": ".venv\\Scripts\\python -I scripts/compare_frontends.py --audio",
+    "serve": "node scripts/serve.mjs build/web 8765",
+    "check:chrome": "node scripts/browser_check.mjs",
+    "check:firefox": "node scripts/browser_check.mjs --firefox",
+    "say": "node scripts/say.mjs",
+    "icons": "node scripts/make_icons.mjs",
+    "build:ext": "python -I scripts/build_assets.py && node extensions/build.mjs",
+    "check:ext:chrome": "node scripts/extension_check.mjs",
+    "check:ext:firefox": "node scripts/extension_check.mjs --firefox",
+    "shot": "node scripts/popup_shot.mjs",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox",
+    "run:firefox": "web-ext run --source-dir dist/firefox",
+    "sign:firefox": "web-ext sign --channel=unlisted --source-dir dist/firefox --artifacts-dir dist/signed"
+  },
+  "devDependencies": {
+    "onnxruntime-node": "1.31.1",
+    "onnxruntime-web": "1.31.1",
+    "puppeteer-core": "25.19.0",
+    "web-ext": "10.8.0"
+  }
+}

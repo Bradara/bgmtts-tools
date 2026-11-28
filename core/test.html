@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bgmtts core — тест</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+  textarea { width: 100%; height: 9rem; font: inherit; box-sizing: border-box; }
+  .row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin: .75rem 0; }
+  #out p { margin: .25rem 0; color: #666; } #out p.now { color: inherit; font-weight: 600; }
+  #status { color: #666; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>bgmtts — тест на ядрото</h1>
+<p id="status">Зареждам…</p>
+<textarea id="text">[жена] Добър ден! Днес е 28 ноември 2026 г. [мъж] Това е тест на JavaScript ядрото, което ще ползват разширенията за Chrome и Firefox.</textarea>
+<div class="row">
+  <label>Глас <select id="voice"><option value="woman">Жена</option><option value="man">Мъж</option></select></label>
+  <label>Скорост <input id="speed" type="range" min="0.6" max="1.6" step="0.05" value="1"> <span id="speedv">1.00</span></label>
+  <button id="speak" disabled>Говори</button>
+  <button id="pause" disabled>Пауза</button>
+  <button id="stop" disabled>Стоп</button>
+  <button id="wav" disabled>Свали WAV</button>
+</div>
+<div id="out"></div>
+<script type="module">
+import { BgmClient } from "./client.js";
+import { encodeWav } from "./engine.js";
+const $ = (id) => document.getElementById(id);
+const threads = Number(new URLSearchParams(location.search).get("threads")) || undefined;
+const tts = new BgmClient(new URL("./worker.js", import.meta.url), { threads });
+tts.onStatus = (t, f) => { $("status").textContent = `${t} ${Math.round(f * 100)}%`; };
+tts.ready.then((info) => {
+  $("status").textContent = `Готово за ${info.loadSeconds.toFixed(1)} s · нишки: ${info.threads} · гласове: ${info.voices.join(", ")}`;
+  for (const b of ["speak", "pause", "stop", "wav"]) $(b).disabled = false;
+  window.__bgmReady = info;
+}, (e) => { $("status").textContent = "Грешка: " + e.message; window.__bgmError = e.message; });
+$("speed").oninput = () => { $("speedv").textContent = Number($("speed").value).toFixed(2); };
+const opts = () => ({ voice: $("voice").value, speed: Number($("speed").value) });
+$("speak").onclick = () => {
+  $("out").innerHTML = "";
+  const t0 = performance.now();
+  tts.speak($("text").value, {
+    ...opts(),
+    onSentence: (i, s) => {
+      const p = document.createElement("p");
+      p.textContent = `${s.voice === "man" ? "♂" : "♀"} ${s.text}`;
+      $("out").append(p);
+      [...$("out").children].forEach((el, k) => el.classList.toggle("now", k === i));
+      if (i === 0) $("status").textContent = `Първи звук след ${((performance.now() - t0) / 1000).toFixed(2)} s`;
+    },
+    onEnd: ({ stopped }) => {
+      [...$("out").children].forEach((p) => p.classList.remove("now"));
+      window.__bgmLastEnd = { stopped, secs: (performance.now() - t0) / 1000 };
+    },
+  });
+};
+$("pause").onclick = () => {
+  if (tts.paused) tts.resume(); else tts.pause();
+  $("pause").textContent = tts.paused ? "Продължи" : "Пауза";
+};
+$("stop").onclick = () => tts.stop();
+$("wav").onclick = async () => {
+  const pcm = await tts.synthesize($("text").value, opts());
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([encodeWav(pcm)], { type: "audio/wav" }));
+  a.download = "bgmtts.wav";
+  a.click();
+};
+// hook for automated checks
+window.__bgmTest = async (text) => {
+  const t0 = performance.now();
+  const pcm = await tts.synthesize(text);
+  return { samples: pcm.length, secs: (performance.now() - t0) / 1000 };
+};
+</script>
+</body>
+</html>

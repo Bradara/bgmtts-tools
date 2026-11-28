@@ -1,0 +1,85 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { sanitize, splitLong, splitVoices, splitSentences, splitBlocks, pauseFit, encodeWav, toInt16, voiceName, SAMPLE_RATE } from "../engine.js";
+
+test("voiceName", () => {
+  assert.equal(voiceName("Мъж"), "man");
+  assert.equal(voiceName("жена"), "woman");
+  assert.equal(voiceName(undefined), "woman");
+  assert.throws(() => voiceName("robot"));
+});
+
+test("splitVoices", () => {
+  assert.deepEqual(splitVoices("[жена] Здравей! [мъж] Здравей и на теб.", "man"), [
+    { voice: "woman", text: "Здравей!" }, { voice: "man", text: "Здравей и на теб." }]);
+  assert.deepEqual(splitVoices("Без таг.", "мъж"), [{ voice: "man", text: "Без таг." }]);
+  assert.deepEqual(splitVoices("[man]  [woman] x"), [{ voice: "woman", text: "x" }]);
+});
+
+test("splitSentences joins short sentences", () => {
+  assert.deepEqual(splitSentences("Да. Не. Това е по-дълго изречение. Край!"),
+    ["Да. Не. Това е по-дълго изречение.", "Край!"]);
+});
+
+test("splitBlocks: lines, sentence ends with a space, max length", () => {
+  assert.deepEqual(splitBlocks("Заглавие\nПърво. Второ!\n\n  \nТрето"), ["Заглавие", "Първо. Второ!", "Трето"]);
+  assert.deepEqual(splitBlocks("Цената е 2.5 лв. Край.", 12), ["Цената е 2.5 лв.", "Край."]);
+  const long = "Едно изречение тук. ".repeat(40);
+  const blocks = splitBlocks(long, 100);
+  assert.ok(blocks.every((b) => b.length <= 100), "blocks fit");
+  assert.equal(blocks.join(" "), long.trim());
+});
+
+test("sanitize: unchanged Bulgarian, fixed input the frontend would reject", () => {
+  for (const ok of ["Добър ден! Как сте?", "муз+ика и му́зика", "Тя ѝ каза.", "C# и Java"]) assert.equal(sanitize(ok), ok.normalize("NFC"));
+  assert.equal(sanitize("C++"), "C плюс  плюс ");
+  assert.equal(sanitize("2+2"), "2 плюс 2");
+  assert.equal(sanitize("Это ёж"), "Ето йож");
+  assert.equal(sanitize("Ђорђе"), "Джордже");
+  assert.equal(sanitize("Стрес̀"), "Стрес");
+  assert.equal(sanitize("мѐжду̀").normalize("NFD"), "мѐжду".normalize("NFD"));
+  assert.equal(sanitize("a\u0007b"), "a b");
+});
+
+test("splitLong caps pieces at a comma or space", () => {
+  assert.deepEqual(splitLong("кратко"), ["кратко"]);
+  const s = "дума ".repeat(120).trim();
+  const parts = splitLong(s, 250);
+  assert.ok(parts.every((p) => p.length <= 250));
+  assert.equal(parts.join(" "), s);
+  assert.deepEqual(splitLong(`${"а".repeat(100)}, ${"б".repeat(100)}`, 150), [`${"а".repeat(100)},`, "б".repeat(100)]);
+  assert.ok(splitLong("я".repeat(600), 250).every((p) => p.length <= 250));
+});
+
+test("pauseFit trims silence and adds the end pause", () => {
+  const w = new Float32Array(SAMPLE_RATE); // 1 s: silence, 0.2 s tone, silence
+  for (let i = 12000; i < 16800; i++) w[i] = Math.sin(i / 5) * 0.5;
+  const out = pauseFit(w, "Край?", 1);
+  assert.ok(Math.abs(out.length - (4800 + 2 * 1440 + 0.8 * SAMPLE_RATE)) <= 480, `length ${out.length}`);
+});
+
+test("encodeWav header", () => {
+  const b = encodeWav(new Float32Array([0, 1, -1]));
+  assert.equal(new TextDecoder().decode(b.slice(0, 4)), "RIFF");
+  assert.equal(b.length, 44 + 6);
+  assert.deepEqual([...toInt16(new Float32Array([1, -1, 2]))], [32767, -32768, 32767]);
+});
+
+const assets = new URL("../../build/assets/text.int8.onnx", import.meta.url);
+test("synthesis with onnxruntime-node", { skip: !existsSync(assets) && "run npm run assets first" }, async () => {
+  const { createNodeTTS } = await import("../node.js");
+  const tts = await createNodeTTS();
+  assert.deepEqual(tts.voices, ["woman", "man"]);
+  // the stress mark is a combining grave accent (U+0300) after the vowel
+  assert.equal((await tts.stressText("Здравейте, как сте?")).text, "Здравѐйте, как сте?");
+  const chunks = [];
+  for await (const c of tts.synth("[жена] Здравейте, как сте днес? [мъж] Много добре, благодаря.")) chunks.push(c);
+  assert.deepEqual(chunks.map((c) => c.voice), ["woman", "man"]);
+  for (const c of chunks) assert.ok(c.pcm.length > SAMPLE_RATE * 0.8, "at least 0.8 s per sentence");
+  const ac = new AbortController();
+  ac.abort();
+  const none = [];
+  for await (const c of tts.synth("Нещо.", { signal: ac.signal })) none.push(c);
+  assert.equal(none.length, 0);
+});
