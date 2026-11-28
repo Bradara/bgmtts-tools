@@ -1,5 +1,9 @@
 # BGMTTS — български глас за браузъра и операционната система
 
+> **Неофициален проект** на основата на [bgmtts](https://huggingface.co/monydochev/bgmtts) от
+> [monydochev](https://huggingface.co/monydochev). Гласът и моделите са негова работа (CC BY-NC 4.0); това
+> хранилище (`bgmtts-tools`) добавя разширения за браузъри и системен глас за Windows.
+
 Проектът превръща **[bgmtts](https://huggingface.co/monydochev/bgmtts)** — малък български модел за синтез на реч
 (жена и мъж, работи на CPU с ONNX) — в глас, който може да се използва навсякъде:
 
