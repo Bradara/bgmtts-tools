@@ -12,8 +12,8 @@
 2. **Разширение за Firefox** — чете избран текст и страници с bgmtts (Firefox няма `ttsEngine` API, затова
    разширението има собствен плейър).
 3. **Windows SAPI 5 глас** — инсталатор, който добавя „bgmtts Жена“ и „bgmtts Мъж“ към системните гласове.
-   След това ги виждат Narrator, NVDA, Balabolka, Word, Edge/Chrome/Firefox (Web Speech API) и всяка
-   програма, която ползва SAPI.
+   След това ги виждат NVDA, Balabolka, Word, Firefox (Web Speech API) и всяка програма, която ползва SAPI.
+   Chrome и Edge показват само OneCore гласовете на Windows, не SAPI 5 — там гласът идва от разширението.
 4. **macOS глас** (следващ етап) — Speech Synthesis Provider разширение (`AVSpeechSynthesisProviderAudioUnit`,
    macOS 13+), което добавя гласовете в System Settings → Accessibility → Spoken Content.
 
