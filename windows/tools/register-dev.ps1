@@ -38,8 +38,8 @@ if (-not $Packaged) {
 }
 
 foreach ($v in @(
-    @{ Id = "BGMTTS_bgBG_Woman"; Name = "BGMTTS Жена"; Voice = "woman"; Gender = "Female" },
-    @{ Id = "BGMTTS_bgBG_Man"; Name = "BGMTTS Мъж"; Voice = "man"; Gender = "Male" })) {
+    @{ Id = "BGMTTS_bgBG_Woman"; Name = "BGMTTS Симона"; Voice = "woman"; Gender = "Female" },
+    @{ Id = "BGMTTS_bgBG_Man"; Name = "BGMTTS Симеон"; Voice = "man"; Gender = "Male" })) {
     $k = "$tokens\$($v.Id)"
     New-Item -Path "$k\Attributes" -Force | Out-Null
     Set-ItemProperty $k -Name "(default)" -Value $v.Name

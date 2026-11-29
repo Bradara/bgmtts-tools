@@ -1,4 +1,4 @@
-// bgmtts_sapi.dll — SAPI 5 text-to-speech engine for the BGMTTS voices ("BGMTTS Жена", "BGMTTS Мъж").
+// bgmtts_sapi.dll — SAPI 5 text-to-speech engine for the BGMTTS voices ("BGMTTS Симона", "BGMTTS Симеон").
 //
 // The DLL is thin on purpose: SAPI loads it into every program that speaks (Narrator, NVDA, Word, 32- and 64-bit
 // programs), so it does not carry the models. It sends the text to bgmtts-host (Python + onnxruntime, one process

@@ -79,7 +79,9 @@ try {
     const events = [];
     let paused = false;
     let sentencesWhilePaused = 0;
-    api.runtime.onMessage.addListener(async (m) => {
+    // never an async listener: Chrome takes its Promise as the answer to every message (also to the player's)
+    api.runtime.onMessage.addListener((m) => { on(m); });
+    const on = async (m) => {
       if (m?.target !== "event" || m.type !== "utt") return;
       events.push(m.event);
       if (m.event === "start") globalThis.__firstSound = (performance.now() - t0) / 1000;
@@ -93,7 +95,7 @@ try {
       if (m.event === "end" || m.event === "error") {
         resolve({ events, sentencesWhilePaused, secs: (performance.now() - t0) / 1000, first: globalThis.__firstSound, message: m.message });
       }
-    });
+    };
     globalThis.__bgm.speak("Добър ден, това е проверка на разширението, което чете на български език. Второто изречение идва след паузата. А третото е последно.");
   }));
   check(run.events[0] === "start" && run.events.at(-1) === "end", `speak events: ${run.events.join(" ")} (first sound ${run.first?.toFixed(2)} s, total ${run.secs.toFixed(1)} s)${run.message ? " " + run.message : ""}`);
@@ -104,7 +106,8 @@ try {
     const api = globalThis.browser ?? globalThis.chrome;
     const text = "Първото изречение е тук.\nВторият абзац започва така. Третото изречение е в него.\nЧетвъртият абзац е последен.";
     let seeked = false;
-    const done = (r) => { api.runtime.onMessage.removeListener(on); resolve(r); };
+    const listener = (m) => { on(m); }; // not async (see above)
+    const done = (r) => { api.runtime.onMessage.removeListener(listener); resolve(r); };
     const on = async (m) => {
       if (m?.target !== "event" || m.type !== "utt" || m.event !== "sentence") return;
       if (!seeked) {
@@ -119,7 +122,7 @@ try {
         done({ before: globalThis.__view, after: v, pos: m.pos, expect: text.indexOf("Третото") });
       }
     };
-    api.runtime.onMessage.addListener(on);
+    api.runtime.onMessage.addListener(listener);
     globalThis.__bgm.speak(text);
     setTimeout(() => done({ timeout: true }), 60000);
   }));
@@ -152,7 +155,7 @@ try {
     if (voices.length) {
       const spoken = await web.evaluate(() => new Promise((res) => {
         const u = new SpeechSynthesisUtterance("Добър ден, това е гласът на разширението.");
-        u.voice = speechSynthesis.getVoices().find((v) => v.name === "BGMTTS Мъж");
+        u.voice = speechSynthesis.getVoices().find((v) => v.name === "BGMTTS Симеон");
         const ev = [];
         const t0 = performance.now();
         u.onstart = () => ev.push("start");
@@ -161,7 +164,7 @@ try {
         speechSynthesis.speak(u);
         setTimeout(() => res({ ev, secs: -1 }), 30000);
       }));
-      check(spoken.ev.join(" ") === "start end", `web page speechSynthesis.speak with "BGMTTS Мъж": ${spoken.ev.join(" ")} (${spoken.secs.toFixed(1)} s)`);
+      check(spoken.ev.join(" ") === "start end", `web page speechSynthesis.speak with "BGMTTS Симеон": ${spoken.ev.join(" ")} (${spoken.secs.toFixed(1)} s)`);
     }
   }
 } finally {

@@ -11,7 +11,7 @@
    (`chrome.ttsEngine`), така че и други разширения и сайтове да могат да го ползват.
 2. **Разширение за Firefox** — чете избран текст и страници с bgmtts (Firefox няма `ttsEngine` API, затова
    разширението има собствен плейър).
-3. **Windows SAPI 5 глас** — инсталатор, който добавя „bgmtts Жена“ и „bgmtts Мъж“ към системните гласове.
+3. **Windows SAPI 5 глас** — инсталатор, който добавя „BGMTTS Симона“ (жена) и „BGMTTS Симеон“ (мъж) към системните гласове.
    След това ги виждат NVDA, Balabolka, Word, Firefox (Web Speech API) и всяка програма, която ползва SAPI.
    Chrome и Edge показват само OneCore гласовете на Windows, не SAPI 5 — там гласът идва от разширението.
 4. **macOS глас** (следващ етап) — Speech Synthesis Provider разширение (`AVSpeechSynthesisProviderAudioUnit`,
@@ -24,7 +24,7 @@
 | Свойство | Стойност |
 | --- | --- |
 | Автор | [monydochev](https://huggingface.co/monydochev) — модел: [monydochev/bgmtts](https://huggingface.co/monydochev/bgmtts), демо: [monydochev/bgmtts-demo](https://huggingface.co/spaces/monydochev/bgmtts-demo) |
-| Гласове | `woman` / `жена`, `man` / `мъж`; в текста `[жена]` и `[мъж]` сменят гласа |
+| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; в текста `[жена]`/`[симона]` и `[мъж]`/`[симеон]` сменят гласа |
 | Изход | float32, 24 kHz, моно |
 | Скорост | ~25–30× по-бързо от реално време на лаптоп CPU |
 | Файлове | `text.int8.onnx` (2 MB) + `decoder.int8.onnx` (9.8 MB) + модел за ударения `small` (18 MB) + речник и данни за G2P (~5 MB) |
@@ -153,7 +153,7 @@ tts.speak("[жена] Добър ден! [мъж] Здравейте.", { speed:
 | Контекстно меню | „Прочети с BGMTTS“, „Прочети страницата“, „Спри“ | същото |
 | Клавиши | Alt+Shift+R избрано · Alt+Shift+P страница · Alt+Shift+Space пауза · Alt+Shift+S стоп | същото |
 | Popup | четеният текст по изречения (клик = чете оттам, ◀ ▶ = предишно/следващо, Ctrl+V = нов текст), текущо изречение, глас, скорост, сила, размер на шрифта, пауза/стоп | същото |
-| Системен глас на браузъра | **да** — „BGMTTS Жена“ и „BGMTTS Мъж“ (`chrome.ttsEngine`) в `chrome.tts` и в `speechSynthesis` на всяка страница | няма такова API във Firefox |
+| Системен глас на браузъра | **да** — „BGMTTS Симона“ и „BGMTTS Симеон“ (`chrome.ttsEngine`) в `chrome.tts` и в `speechSynthesis` на всяка страница | няма такова API във Firefox |
 | Синтез | offscreen document, 1 worker × 4 WASM нишки | background page, 3 worker-а × 1 нишка |
 | Първи звук / скорост | ~1,4 s / ~5× реално време | ~2,8 s / ~1,3× на изречение, ~3× при дълъг текст |
 
@@ -193,7 +193,7 @@ npm run lint:firefox         # web-ext lint (валидаторът на AMO)
 
 ## Windows: SAPI 5 глас
 
-Инсталаторът `dist\bgmtts-setup-<версия>.exe` (~46 MB) добавя гласовете **„BGMTTS Жена“** и **„BGMTTS Мъж“** (bg-BG)
+Инсталаторът `dist\bgmtts-setup-<версия>.exe` (~46 MB) добавя гласовете **„BGMTTS Симона“** (жена) и **„BGMTTS Симеон“** (мъж) (bg-BG)
 към системните SAPI 5 гласове, за 64- и 32-битови програми. Нужни са права на администратор, защото SAPI изброява
 само гласовете в HKLM. Работи с всяка програма, която ползва SAPI 5: NVDA (синтезатор SAPI5), Balabolka,
 `System.Speech`, `SAPI.SpVoice`, както и `speechSynthesis` във Firefox. **Chrome** (и вероятно Edge) на Windows

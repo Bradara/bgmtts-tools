@@ -7,6 +7,9 @@ test("voiceName", () => {
   assert.equal(voiceName("Мъж"), "man");
   assert.equal(voiceName("жена"), "woman");
   assert.equal(voiceName(undefined), "woman");
+  assert.equal(voiceName("Симеон"), "man");
+  assert.equal(voiceName("симона"), "woman");
+  assert.deepEqual(splitVoices("[Симеон] А. [симона] Б."), [{ voice: "man", text: "А." }, { voice: "woman", text: "Б." }]);
   assert.throws(() => voiceName("robot"));
 });
 

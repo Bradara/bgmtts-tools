@@ -30,15 +30,15 @@ export const ASSET_FILES = {
   names: "name_model.bin",
 };
 
-const VOICE_TAG = /\[\s*(мъжки|мъж|man|женски|жена|woman)\s*\]/giu;
+const VOICE_TAG = /\[\s*(мъжки|мъж|man|симеон|женски|жена|woman|симона)\s*\]/giu;
 const END_PAUSE = { ".": 0.65, "?": 0.8, "!": 0.8, "…": 1.05, ",": 0.25, ";": 0.35, ":": 0.35 };
 
-/** "woman" | "жена" | "female" ... -> "woman"; "man" | "мъж" ... -> "man". */
+/** "woman" | "жена" | "симона" | "female" ... -> "woman"; "man" | "мъж" | "симеон" ... -> "man". */
 export function voiceName(name) {
   const n = String(name ?? "woman").trim().toLowerCase();
-  if (["man", "мъж", "мъжки", "male", "m"].includes(n)) return "man";
-  if (["woman", "жена", "женски", "female", "f", ""].includes(n)) return "woman";
-  throw new Error(`unknown voice '${name}': use 'woman' / 'жена' or 'man' / 'мъж'`);
+  if (["man", "мъж", "мъжки", "симеон", "male", "m"].includes(n)) return "man";
+  if (["woman", "жена", "женски", "симона", "female", "f", ""].includes(n)) return "woman";
+  throw new Error(`unknown voice '${name}': use 'woman' / 'жена' / 'симона' or 'man' / 'мъж' / 'симеон'`);
 }
 
 /** Split on [жена] / [мъж] tags: [{voice, text}], empty parts dropped. */

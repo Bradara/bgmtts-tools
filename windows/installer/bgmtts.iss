@@ -1,8 +1,8 @@
-﻿; BGMTTS — Windows installer: adds the SAPI 5 voices "BGMTTS Жена" and "BGMTTS Мъж".
+﻿; BGMTTS — Windows installer: adds the SAPI 5 voices "BGMTTS Симона" and "BGMTTS Симеон".
 ; Build: powershell -File windows\installer\build.ps1   (needs build\win\root from windows\host\build_host.py)
 
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.1.3"
 #endif
 #define Root "..\..\build\win\root"
 #define Clsid "{{F9FEAB77-A8AB-4585-82BB-9239C11AFEDE}"
@@ -86,10 +86,10 @@ Root: HKLM32; Subkey: "Software\Classes\CLSID\{#Clsid}\InprocServer32"; ValueTyp
   "Root: " + View + "; Subkey: """ + TokensKey + "\" + Id + "\Attributes""; ValueType: string; ValueName: ""Version""; ValueData: """ + AppVersion + """" + NewLine
 
 ; voice tokens: the 64-bit and the 32-bit SAPI read different views of HKLM\SOFTWARE
-#emit Voice("HKLM64", "BGMTTS_bgBG_Woman", "BGMTTS Жена", "woman", "Female")
-#emit Voice("HKLM64", "BGMTTS_bgBG_Man", "BGMTTS Мъж", "man", "Male")
-#emit Voice("HKLM32", "BGMTTS_bgBG_Woman", "BGMTTS Жена", "woman", "Female")
-#emit Voice("HKLM32", "BGMTTS_bgBG_Man", "BGMTTS Мъж", "man", "Male")
+#emit Voice("HKLM64", "BGMTTS_bgBG_Woman", "BGMTTS Симона", "woman", "Female")
+#emit Voice("HKLM64", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
+#emit Voice("HKLM32", "BGMTTS_bgBG_Woman", "BGMTTS Симона", "woman", "Female")
+#emit Voice("HKLM32", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
 
 ; start the host at sign-in for every user (one host per Windows session)
 Root: HKLM64; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "BGMTTS host"; \

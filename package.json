@@ -1,7 +1,7 @@
 {
   "name": "bgmtts-tools",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Bulgarian TTS (bgmtts) for browsers and operating systems",
   "license": "CC-BY-NC-4.0",
   "type": "module",
