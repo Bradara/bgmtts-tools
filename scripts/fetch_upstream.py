@@ -3,7 +3,7 @@
     python scripts/fetch_upstream.py            # small stress model only (default)
     python scripts/fetch_upstream.py --all      # also stress base/large (~340 MB)
 
-Sources (CC BY-NC 4.0, author: monydochev):
+Sources (MIT, author: monydochev):
     model: https://huggingface.co/monydochev/bgmtts
     demo:  https://huggingface.co/spaces/monydochev/bgmtts-demo
 """

@@ -25,15 +25,14 @@ ASSETS = {
     "voices.json": DEMO / "models/mv5000/voices.json",
     "symbols.json": DEMO / "models/symbols.json",
     "vocab.txt": DEMO / "stress/vocab.txt",
-    "lexicon.bin.gz": DEMO / "g2p/lexicon.bin.gz",
+    "num_stress.json": DEMO / "g2p/num_stress.json",
     "acronyms.json": DEMO / "g2p/acronyms.json",
     "en_bg.tsv.gz": DEMO / "g2p/en_bg.tsv.gz",
-    "name_model.bin": DEMO / "g2p/name_model.bin",
     "LICENSE": MODEL / "LICENSE",
 }
 
 # upstream JS modules used unchanged by core/engine.js
-UPSTREAM_JS = ["g2p/g2p_bg.js", "g2p/lexicon.js", "g2p/normalize.js", "g2p/text.js", "name_model.js", "stress.js"]
+UPSTREAM_JS = ["g2p/g2p_bg.js", "g2p/lexicon.js", "g2p/normalize.js", "g2p/text.js", "stress.js"]
 
 ORT_DIST = ROOT / "node_modules/onnxruntime-web/dist"
 ORT_FILES = ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]
@@ -48,6 +47,10 @@ def copy(src: Path, dst: Path):
 
 def sync_js():
     out = ROOT / "core/upstream"
+    if out.exists():  # drop modules upstream no longer has
+        for f in out.rglob("*.js"):
+            if f.relative_to(out).as_posix() not in UPSTREAM_JS:
+                f.unlink()
     for rel in UPSTREAM_JS:
         copy(DEMO / "js" / rel, out / rel)
     manifest = json.loads((TP / "manifest.json").read_text(encoding="utf-8"))
@@ -56,7 +59,7 @@ def sync_js():
         "Copied from the Hugging Face Space "
         f"[{manifest['bgmtts-demo']['repo']}](https://huggingface.co/spaces/{manifest['bgmtts-demo']['repo']}), "
         f"commit `{manifest['bgmtts-demo']['sha']}`, by **monydochev**.\n\n"
-        "License: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Do not edit these files; "
+        "License: [MIT](https://opensource.org/license/mit), Copyright (c) 2026 Mony Dochev. Do not edit these files; "
         "refresh them with `python scripts/build_assets.py --sync-js`.\n",
         encoding="utf-8", newline="\n")
     print("synced", out)
@@ -70,6 +73,8 @@ def main():
         sync_js()
 
     assets = BUILD / "assets"
+    if assets.exists():  # no stale files (they would be packaged into the extensions)
+        shutil.rmtree(assets)
     for name, src in ASSETS.items():
         copy(src, assets / name)
     print("assets ->", assets)

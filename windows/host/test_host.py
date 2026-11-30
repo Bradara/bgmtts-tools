@@ -88,6 +88,11 @@ def main():
         check(secs > 3 and not errs, f"speak: {len(ss)} sentences, {secs:.2f} s audio, first {first:.2f} s, "
               f"total {total:.2f} s ({secs / total:.1f}x)")
         check(ss and ss[0].startswith("жена"), "tags off by default: '[жена]' is read as the word, not a voice switch")
+        if args.start_with:  # the packaged host has the split decoder: streaming must be on
+            check(info.get("streaming") is True, "streaming decoder on (decoder_prosody + decoder_gen)")
+        fast, _, errs, first_fast, _ = speak("Това е проверка на бързото четене за екранни четци.", speed=2.5)
+        check(not errs and 0 < len(fast) < len(pcm), f"speed 2.5 (streamed WSOLA): {len(fast) / 2 / host.SR:.2f} s "
+              f"audio, first {first_fast:.2f} s")
         Path(args.wav).parent.mkdir(parents=True, exist_ok=True)
         with wave.open(args.wav, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(host.SR); w.writeframes(pcm)

@@ -6,7 +6,7 @@ $root = (Resolve-Path "$PSScriptRoot\..").Path
 Set-Location $root
 $env:PYTHONIOENCODING = "utf-8"
 $py = "$root\.venv\Scripts\python.exe"
-if (-not (Test-Path $py)) { throw "missing .venv (python -m venv .venv; .venv\Scripts\pip install third_party\bgmtts-model\bgmtts-0.1.0-py3-none-any.whl)" }
+if (-not (Test-Path $py)) { throw "missing .venv (python -m venv .venv; .venv\Scripts\pip install third_party\bgmtts-model\bgmtts-0.3.0-py3-none-any.whl)" }
 
 & $py -I scripts\build_assets.py;                              if ($LASTEXITCODE) { throw "build_assets failed" }
 & powershell -NoProfile -ExecutionPolicy Bypass -File windows\sapi-engine\build.ps1; if ($LASTEXITCODE) { throw "sapi build failed" }

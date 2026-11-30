@@ -1,20 +1,29 @@
 // Stress models ("речник"): small is shipped with the package; base and large are downloaded on request from the
-// bgmtts model repository (pinned revision, checked by size and SHA-256) and kept in the Cache API of the origin
-// (the extension), where core/worker.js finds them. Works in pages and workers.
+// bgmtts model repository (pinned revision per model, checked by size and SHA-256) and kept in the Cache API of the
+// origin (the extension), where core/worker.js finds them. Works in pages and workers. A model whose file did not
+// change keeps its old revision, so it is not downloaded again; entries of other revisions are removed.
 
-const REV = "0bc570f9fd43ba1844fdce72d5249c2b53450fe5"; // monydochev/bgmtts
+const REPO = "https://huggingface.co/monydochev/bgmtts/resolve/";
 const CACHE = "bgmtts-models-v1";
 
 export const STRESS_MODELS = {
   small: { file: "stress_small.onnx", bytes: 18430612, builtin: true },
-  base: { file: "stress_base.onnx", bytes: 100648995,
+  base: { file: "stress_base.onnx", bytes: 100648995, rev: "0bc570f9fd43ba1844fdce72d5249c2b53450fe5",
     sha256: "bc64b1a562d969001268b67d5cbd6812ed598224fe4e0251e8806848978040ec" },
-  large: { file: "stress_large.onnx", bytes: 238771785,
-    sha256: "337e276760547d82a21e9772339b8966ddf97a872d89b94c966839a61d962c60" },
+  large: { file: "stress_large.onnx", bytes: 238771807, rev: "d7e561f8da91dba67e0dd7c9b047ff6ea59a83d9",
+    sha256: "f757c2845b333499b15f5266e7dd171f9ae1b5d75f24d098ff481364d76a5cd9" },
 };
 
 export const stressModelName = (name) => (name in STRESS_MODELS ? name : "small");
-export const modelUrl = (name) => `https://huggingface.co/monydochev/bgmtts/resolve/${REV}/${STRESS_MODELS[name].file}`;
+export const modelUrl = (name) => `${REPO}${STRESS_MODELS[name].rev}/${STRESS_MODELS[name].file}`;
+
+/** Remove cached models that are not the current revision (a replaced model). */
+export async function pruneModels() {
+  if (!globalThis.caches) return;
+  const current = new Set(Object.keys(STRESS_MODELS).filter((n) => !STRESS_MODELS[n].builtin).map(modelUrl));
+  const cache = await caches.open(CACHE);
+  for (const req of await cache.keys()) if (!current.has(req.url)) await cache.delete(req);
+}
 
 async function cached(name) {
   if (!globalThis.caches) return null;
@@ -73,6 +82,7 @@ export async function removeModel(name) {
 
 /** {small: true, base: bool, large: bool} */
 export async function installedModels() {
+  await pruneModels().catch(() => {});
   const out = {};
   for (const name of Object.keys(STRESS_MODELS)) out[name] = await isInstalled(name);
   return out;

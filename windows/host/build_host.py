@@ -3,7 +3,7 @@
     build/win/root/
       x64/bgmtts_sapi.dll, x86/bgmtts_sapi.dll        (windows/sapi-engine/build.ps1)
       host/bgmtts_host.py
-      host/models/  text.int8.onnx decoder.int8.onnx stress_small.onnx LICENSE
+      host/models/  text.int8.onnx decoder.int8.onnx decoder_prosody/gen.int8.onnx stress_small.onnx LICENSE
       host/python/  Python embeddable package + Lib/site-packages (bgmtts, onnxruntime, numpy)
       LICENSE
 
@@ -33,8 +33,10 @@ PY_URL = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-em
 PY_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
 
 WHEELS = ["onnxruntime==1.32.0", "numpy==2.5.5"]
-BGMTTS_WHEEL = ROOT / "third_party" / "bgmtts-model" / "bgmtts-0.1.0-py3-none-any.whl"
+BGMTTS_WHEEL = ROOT / "third_party" / "bgmtts-model" / "bgmtts-0.3.0-py3-none-any.whl"
 MODELS = ["text.int8.onnx", "decoder.int8.onnx", "stress_small.onnx", "LICENSE"]
+# the split decoder for streaming (only the host uses it; not in build/assets, which goes into the extensions)
+HOST_MODELS = ["decoder_prosody.int8.onnx", "decoder_gen.int8.onnx"]
 
 
 def sha256(p: Path) -> str:
@@ -98,6 +100,8 @@ def main():
     (host / "models").mkdir()
     for m in MODELS:
         shutil.copy2(ROOT / "build/assets" / m, host / "models" / m)
+    for m in HOST_MODELS:
+        shutil.copy2(ROOT / "third_party/bgmtts-model" / m, host / "models" / m)
     for d in ("x64", "x86"):
         (OUT / d).mkdir()
         shutil.copy2(ROOT / "build/win/sapi" / d / "bgmtts_sapi.dll", OUT / d / "bgmtts_sapi.dll")

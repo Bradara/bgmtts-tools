@@ -32,8 +32,8 @@ for item in js:
         if ipa != j["ipa"]:
             errs.append(f"  ipa[{i}] py: {ipa}\n          js: {j['ipa']}")
         if audio:
-            n = len(tts._sentence(p, 1.0, 0))
-            if abs(n - j["samples"]) > 240:
+            n = len(tts._sentence(p, 1.0, 0, 1, None))
+            if abs(n - j["samples"]) > 720:  # the decoder's noise source is random: the trim moves by 1-2 blocks
                 errs.append(f"  samples[{i}] py: {n} js: {j['samples']}")
     if len(py_sents) != len(item["sentences"]):
         errs.append(f"  sentences py: {len(py_sents)} js: {len(item['sentences'])}")

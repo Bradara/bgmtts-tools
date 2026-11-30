@@ -1,9 +1,9 @@
 {
   "name": "bgmtts-tools",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Bulgarian TTS (bgmtts) for browsers and operating systems",
-  "license": "CC-BY-NC-4.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "fetch": "python -I scripts/fetch_upstream.py",

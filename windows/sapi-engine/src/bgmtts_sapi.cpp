@@ -11,7 +11,7 @@
 //   BgmttsRoot          install folder (host in <root>\host\)
 //   BgmttsHostCommand   optional full command line that starts the host (development)
 //
-// License: CC BY-NC 4.0 (BGMTTS project; voices: bgmtts by monydochev).
+// License: MIT (BGMTTS project; voices: bgmtts by monydochev).
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX

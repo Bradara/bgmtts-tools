@@ -7,13 +7,16 @@ param([ValidateSet("small", "base", "large")][string]$Model = "", [switch]$Downl
       [ValidateSet("base", "large")][string]$Remove = "", [switch]$Status)
 
 $ErrorActionPreference = "Stop"
-$Rev = "0bc570f9fd43ba1844fdce72d5249c2b53450fe5"  # monydochev/bgmtts, same files as the browser extensions
+# monydochev/bgmtts, the same files and revisions as the browser extensions (core/models.js); a file that did not
+# change keeps its revision. A model of an older revision has another size, so it shows as not downloaded.
 $Models = [ordered]@{
     small = @{ Title = "Малък · 18 MB (вграден)"; File = "stress_small.onnx"; Bytes = 18430612; Builtin = $true }
     base  = @{ Title = "Среден · 100 MB"; File = "stress_base.onnx"; Bytes = 100648995
+               Rev = "0bc570f9fd43ba1844fdce72d5249c2b53450fe5"
                Sha = "bc64b1a562d969001268b67d5cbd6812ed598224fe4e0251e8806848978040ec" }
-    large = @{ Title = "Голям · 240 MB"; File = "stress_large.onnx"; Bytes = 238771785
-               Sha = "337e276760547d82a21e9772339b8966ddf97a872d89b94c966839a61d962c60" }
+    large = @{ Title = "Голям · 240 MB"; File = "stress_large.onnx"; Bytes = 238771807
+               Rev = "d7e561f8da91dba67e0dd7c9b047ff6ea59a83d9"
+               Sha = "f757c2845b333499b15f5266e7dd171f9ae1b5d75f24d098ff481364d76a5cd9" }
 }
 $Dir = Join-Path $env:LOCALAPPDATA "BGMTTS\models"
 $RegKey = "HKCU:\Software\BGMTTS"
@@ -75,7 +78,7 @@ function Start-ModelDownload([string]$name) {
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     $sync = [hashtable]::Synchronized(@{ Name = $name; Loaded = [long]0; Total = $m.Bytes; Phase = "download"; Error = ""; Cancel = $false })
     $ps = [PowerShell]::Create()
-    [void]$ps.AddScript($DownloadScript).AddArgument($sync).AddArgument("https://huggingface.co/monydochev/bgmtts/resolve/$Rev/$($m.File)").AddArgument((Join-Path $Dir "$($m.File).part")).AddArgument((Join-Path $Dir $m.File)).AddArgument($m.Bytes).AddArgument($m.Sha)
+    [void]$ps.AddScript($DownloadScript).AddArgument($sync).AddArgument("https://huggingface.co/monydochev/bgmtts/resolve/$($m.Rev)/$($m.File)").AddArgument((Join-Path $Dir "$($m.File).part")).AddArgument((Join-Path $Dir $m.File)).AddArgument($m.Bytes).AddArgument($m.Sha)
     $sync.Handle = $ps.BeginInvoke()
     $sync.PS = $ps
     $sync

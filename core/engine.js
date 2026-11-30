@@ -1,18 +1,19 @@
 // bgmtts engine — Bulgarian text-to-speech that runs in the browser (onnxruntime-web) and in Node (onnxruntime-node).
 //
 // Derived from the bgmtts demo by monydochev (https://huggingface.co/spaces/monydochev/bgmtts-demo, js/worker.js),
-// rewritten as a plain API without postMessage, caching or UI. License: CC BY-NC 4.0.
+// rewritten as a plain API without postMessage, caching or UI. License: MIT (bgmtts: Copyright (c) 2026 Mony Dochev).
 //
 //   const tts = await BgmTTS.create({ ort, load: urlLoader(new URL("../assets/", import.meta.url)) });
 //   for await (const chunk of tts.synth("[жена] Здравейте! [мъж] Добър ден.", { speed: 1.0 })) play(chunk.pcm);
 //
-// The pipeline: voice tags -> stress (lexicon + ONNX model) -> sentences -> IPA -> text.onnx (durations) ->
-// decoder.onnx (24 kHz float32 audio) -> trim the model's silence and add a pause by the end mark.
+// The pipeline: voice tags -> stress (ONNX model; fixed stress only for number/month/unit words) -> sentences -> IPA
+// -> text.onnx (durations) -> decoder.onnx (24 kHz float32 audio) -> trim the model's silence and add a pause by the
+// end mark -> above speed 1.2: made at 1.0 and time-stretched with the pitch kept (WSOLA).
 
 import { Lexicon } from "./upstream/g2p/lexicon.js";
 import { createG2P, parseEnLex } from "./upstream/g2p/text.js";
+import { aloneText } from "./upstream/g2p/normalize.js";
 import { createStress } from "./upstream/stress.js";
-import { createNameModel } from "./upstream/name_model.js";
 
 export const SAMPLE_RATE = 24000;
 
@@ -24,11 +25,13 @@ export const ASSET_FILES = {
   voices: "voices.json",
   symbols: "symbols.json",
   vocab: "vocab.txt",
-  lexicon: "lexicon.bin.gz",
+  numStress: "num_stress.json",
   acronyms: "acronyms.json",
   en: "en_bg.tsv.gz",
-  names: "name_model.bin",
 };
+
+/** Above this speed the sentence is made at 1.0 and sped up by WSOLA (pitch kept), as upstream. */
+export const STRETCH_ABOVE = 1.2;
 
 const VOICE_TAG = /\[\s*(мъжки|мъж|man|симеон|женски|жена|woman|симона)\s*\]/giu;
 const END_PAUSE = { ".": 0.65, "?": 0.8, "!": 0.8, "…": 1.05, ",": 0.25, ";": 0.35, ":": 0.35 };
@@ -238,6 +241,60 @@ export function pauseFit(w, sentence, speed) {
   return out;
 }
 
+/** Frames (25 ms) per token from the predicted durations (upstream frames()): cumulative rounding (exact tempo,
+ *  round half to even like numpy), at most 4 frames for the first token (lead-in silence), at most 1 frame for a
+ *  space between two words with no punctuation next to it (25 ms; numbers are not split). */
+export function frames(ids, dur, speed, sym) {
+  const L = ids.length;
+  const d = new Array(L);
+  const SP = sym.get(" ");
+  const PU = new Set([...".,!?;:—…\"'«»“”–()"].map((c) => sym.get(c)).filter((x) => x !== undefined));
+  let cum = 0, prev = 0;
+  for (let i = 0; i < L; i++) {
+    cum += dur[i] / speed;
+    const fl = Math.floor(cum), fr = cum - fl;
+    const r = fr > 0.5 ? fl + 1 : fr < 0.5 ? fl : fl % 2 === 0 ? fl : fl + 1;
+    d[i] = Math.max(1, r - prev);
+    prev = r;
+  }
+  d[0] = Math.min(d[0], 4);
+  for (let i = 1; i < L; i++) {
+    if (ids[i] === SP && !PU.has(ids[i - 1]) && (i + 1 >= L || !PU.has(ids[i + 1]))) d[i] = Math.min(d[i], 1);
+  }
+  return d;
+}
+
+/** Time-stretch with the pitch kept (WSOLA, upstream wsola()): rate 2 = twice as fast. 30 ms Hann windows, 50 %
+ *  overlap, each next window taken within +-10 ms where it best continues the previous one. */
+export function wsola(x, rate, win = 720, tol = 240) {
+  const nOut = Math.floor(x.length / rate);
+  if (rate === 1) return x;
+  if (!nOut) return x.subarray(0, 0);
+  const hop = win >> 1;
+  const w = new Float32Array(win);
+  for (let i = 0; i < win; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / win);
+  const xp = new Float32Array(tol + x.length + win + tol + Math.floor(hop * rate) + 1);
+  xp.set(x, tol);
+  const out = new Float32Array(nOut + win);
+  let prev = tol;
+  for (let k = 0; k * hop < nOut; k++) {
+    const target = tol + Math.round(k * hop * rate);
+    let best = target;
+    if (k > 0) {
+      const lo = Math.max(0, target - tol), hi = target + tol;
+      let bc = -Infinity;
+      for (let s = lo; s <= hi; s++) {
+        let c = 0;
+        for (let j = 0; j < win; j++) c += xp[s + j] * xp[prev + hop + j];
+        if (c > bc) { bc = c; best = s; }
+      }
+    }
+    for (let j = 0; j < win; j++) out[k * hop + j] += xp[best + j] * w[j];
+    prev = best;
+  }
+  return out.subarray(0, nOut);
+}
+
 /** Float32 [-1, 1] -> Int16 PCM. */
 export function toInt16(pcm, volume = 1) {
   const out = new Int16Array(pcm.length);
@@ -269,7 +326,7 @@ export class BgmTTS {
    * @param {object} o
    * @param {object} o.ort              onnxruntime-web or onnxruntime-node module
    * @param {(name:string)=>Promise<Uint8Array>} o.load   reads a file from ASSET_FILES
-   * @param {boolean} [o.stress=true]   load the stress model (else: lexicon only)
+   * @param {boolean} [o.stress=true]   load the stress model (else: only fixed and your own stress marks)
    * @param {string} [o.stressFile]     the stress model file asked from `load` (default ASSET_FILES.stress)
    * @param {boolean} [o.voice=true]    load the voice models (false: a planner that only stresses and splits text)
    * @param {(text:string, frac:number)=>void} [o.onStatus]
@@ -281,9 +338,10 @@ export class BgmTTS {
     t.ort = ort;
     const t0 = Date.now();
     onStatus("Зареждам речника…", 0.05);
-    const [lexB, acrB, enB, symB, voicesB] = await Promise.all(
-      [ASSET_FILES.lexicon, ASSET_FILES.acronyms, ASSET_FILES.en, ASSET_FILES.symbols, ASSET_FILES.voices].map(load));
-    t.lex = new Lexicon(await gunzip(lexB));
+    const [numB, vocabB, acrB, enB, symB, voicesB] = await Promise.all([ASSET_FILES.numStress, ASSET_FILES.vocab,
+      ASSET_FILES.acronyms, ASSET_FILES.en, ASSET_FILES.symbols, ASSET_FILES.voices].map(load));
+    const vocabText = utf8(vocabB);
+    t.lex = new Lexicon(JSON.parse(utf8(numB)), vocabText);
     const acr = JSON.parse(utf8(acrB));
     t.g2p = createG2P({
       lex: t.lex,
@@ -307,12 +365,8 @@ export class BgmTTS {
     t.stress = null;
     if (stress) {
       onStatus("Зареждам модела за ударения…", 0.6);
-      const [stB, vocabB, namesB] = await Promise.all(
-        [stressFile, ASSET_FILES.vocab, ASSET_FILES.names].map(load));
-      t.stressSess = await ort.InferenceSession.create(stB, sessionOptions);
-      let names = null;
-      try { names = createNameModel(namesB); } catch { names = null; }
-      t.stress = createStress({ vocabText: utf8(vocabB), lex: t.lex, g2p: t.g2p, names });
+      t.stressSess = await ort.InferenceSession.create(await load(stressFile), sessionOptions);
+      t.stress = createStress({ vocabText, lex: t.lex, g2p: t.g2p, names: null });
     }
     t.loadSeconds = (Date.now() - t0) / 1000;
     onStatus("Готово", 1);
@@ -358,6 +412,15 @@ export class BgmTTS {
 
   /** One sentence -> Float32Array at 24 kHz (trimmed, with the end pause). */
   async synthSentence(sentence, { voice = "woman", speed = 1.0 } = {}) {
+    if (!(Number.isFinite(speed) && speed > 0)) speed = 1;
+    if (speed > STRETCH_ABOVE) {
+      const r = await this._synthSentence(sentence, voice, 1);
+      return { ...r, pcm: wsola(r.pcm, speed).slice() };
+    }
+    return this._synthSentence(sentence, voice, speed);
+  }
+
+  async _synthSentence(sentence, voice, speed) {
     const ipa = this.ipa(sentence);
     const ids = [0];
     for (const ch of ipa.replaceAll("-", " ")) { const i = this.sym.get(ch); if (i !== undefined) ids.push(i); }
@@ -366,9 +429,9 @@ export class BgmTTS {
     const V = this.hasVoice ? { voice: this._i64([vi], [1]) } : {};
     const r1 = await this.textSess.run({ tokens: this._i64(ids, [1, L]), ...V });
     const dur = r1.dur.data;
-    const d = new Array(L);
+    const d = frames(ids, dur, speed, this.sym);
     let T = 0;
-    for (let i = 0; i < L; i++) { d[i] = Math.max(1, Math.round(dur[i] / speed)); T += d[i]; }
+    for (let i = 0; i < L; i++) T += d[i];
     const aln = new Float32Array(L * T);
     for (let i = 0, f = 0; i < L; i++) for (let k = 0; k < d[i]; k++) aln[i * T + f++] = 1;
     const r2 = await this.decSess.run({
@@ -386,7 +449,9 @@ export class BgmTTS {
     const clean = expandAbbrev(sanitize(text));
     const segs = tags ? splitVoices(clean, voice) : [{ voice: voiceName(voice), text: clean }];
     for (const seg of segs) {
-      for (const block of splitBlocks(seg.text)) {
+      // a text that is only symbols or one letter ("?", "...", "т"): say their names (screen readers send such texts)
+      const segText = aloneText(seg.text) ?? seg.text;
+      for (const block of splitBlocks(segText)) {
         if (signal?.aborted) return;
         const s = await this._stressBlock(block, stress);
         if (s === null) continue;
@@ -399,7 +464,7 @@ export class BgmTTS {
     }
   }
 
-  /** Stress one block; on a frontend error fall back to the lexicon only, then skip the block (null). */
+  /** Stress one block; on a frontend error fall back to the fixed stresses only, then skip the block (null). */
   async _stressBlock(block, stress) {
     try {
       return stress ? (await this.stressText(block)).text : this.g2p.normalizeText(block, { mark: "grave" });

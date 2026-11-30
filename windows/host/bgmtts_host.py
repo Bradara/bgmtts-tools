@@ -14,7 +14,7 @@ connection (multiprocessing.connection framing = raw messages, no auth handshake
                      b"P" + JSON                     (reply to ping)
 
 To stop speaking the client simply closes the pipe; the host notices on its next write.
-Derived from bgmtts by monydochev (CC BY-NC 4.0).
+Derived from bgmtts by monydochev (MIT).
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
 
 PROTOCOL = 1
-VERSION = "0.1.5"
+VERSION = "0.2.0"
 SR = 24000
 log = logging.getLogger("bgmtts-host")
 
@@ -281,7 +281,7 @@ def split_long(sentence: str, max_len: int = 250) -> list[str]:
 # small is installed with the voice; base/large are downloaded per user by tools/bgmtts-settings.ps1 into
 # %LOCALAPPDATA%\BGMTTS\models (checked there by size and SHA-256) and chosen in HKCU\Software\BGMTTS StressModel.
 STRESS_MODELS = {"small": ("stress_small.onnx", 18430612), "base": ("stress_base.onnx", 100648995),
-                 "large": ("stress_large.onnx", 238771785)}
+                 "large": ("stress_large.onnx", 238771807)}
 
 
 def user_models() -> Path:
@@ -313,10 +313,18 @@ def stress_file(name: str, model_dir: Path) -> tuple[str, Path]:
 
 
 # ---------------------------------------------------------------- synthesis
+STRETCH_ABOVE = 1.2  # as bgmtts TTS.synth(stretch_above=1.2) and core/engine.js
+SPLIT_DECODER = ("decoder_prosody.int8.onnx", "decoder_gen.int8.onnx")  # bgmtts streaming (bgmtts/stream.py)
+
+
+def stream_enabled() -> bool:
+    """BGMTTS_STREAM=0 turns the streaming decoder off (whole sentences, as before 0.2.0)."""
+    return os.environ.get("BGMTTS_STREAM", "1").strip() not in ("0", "false", "no", "off")
 class Synth:
     def __init__(self, model_dir: Path, threads: int):
         from bgmtts import TTS
         from bgmtts import tts as tts_mod
+        from bgmtts.frontend.normalize import alone_text
 
         import onnxruntime as ort
 
@@ -339,11 +347,22 @@ class Synth:
         self.stress_name, path = stress_file(self.stress_wanted, model_dir)
         self.tts._stress = ort.InferenceSession(str(path), so, providers=prov)
         self.mod = tts_mod
+        self.alone_text = alone_text
+        # Streaming: the decoder split in a whole-sentence prosody part and a generator run on growing windows, so the
+        # first audio of a sentence is ready after ~50 ms instead of after the whole sentence (0.1-0.5 s and more).
+        self.parts = None
+        if stream_enabled() and all((model_dir / f).is_file() for f in SPLIT_DECODER):
+            from bgmtts.stream import _Parts, stream_sentence
+            self.parts = _Parts(model_dir, so)
+            self.stream_sentence = stream_sentence
         self.lock = threading.Lock()
         self.tts.synth("Проба.")  # warm up
+        if self.parts:
+            for _ in self.chunks("Проба.", 0, 1.0):  # warm up the split decoder too
+                pass
         self.load_seconds = time.perf_counter() - t0
-        log.info("models loaded from %s in %.1f s (threads=%d, stress model %s)", model_dir, self.load_seconds,
-                 threads, self.stress_name)
+        log.info("models loaded from %s in %.1f s (threads=%d, stress model %s, streaming %s)", model_dir,
+                 self.load_seconds, threads, self.stress_name, "on" if self.parts else "off")
 
     def sync_stress(self):
         """Load the stress model chosen in the settings if it changed (checked before every reading)."""
@@ -380,6 +399,10 @@ class Synth:
         else:
             segs.append((vi, text))
         for vi, seg in segs:
+            if not seg.strip():
+                continue
+            # only symbols or one letter ("?", "...", "т"): say their names (screen readers send such texts)
+            seg = self.alone_text(seg) or seg
             for block in split_blocks(seg):
                 try:
                     with self.lock:
@@ -392,9 +415,107 @@ class Synth:
                         yield vi, piece
 
     def pcm(self, sentence: str, vi: int, speed: float) -> bytes:
+        """One sentence -> 16-bit PCM. Above 1.2 it is made at 1.0 and time-stretched with the pitch kept (WSOLA), as
+        bgmtts does: clear at the 2-3x speeds of screen readers. word_gap 1 = at most 25 ms between words."""
+        stretch = speed > STRETCH_ABOVE
         with self.lock:
-            w = self.tts._sentence(sentence, speed, vi)
-        return (np.clip(w, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+            w = self.tts._sentence(sentence, 1.0 if stretch else speed, vi, 1, None)
+        if stretch:
+            w = self.mod.wsola(w, speed)
+        return to_pcm16(w)
+
+    def chunks(self, sentence: str, vi: int, speed: float):
+        """One sentence -> 16-bit PCM pieces as soon as they are made (streaming decoder), the last one being the end
+        pause. Above 1.2 the pieces are made at 1.0 and sped up by WsolaStream (the same result as wsola() on the whole
+        sentence). The whole sentence at once when the split decoder is missing. The lock is held only while a piece
+        is computed, not while the client plays it."""
+        if not self.parts:
+            yield self.pcm(sentence, vi, speed)
+            return
+        stretch = WsolaStream(speed) if speed > STRETCH_ABOVE else None
+        gen = self.stream_sentence(self.tts, sentence, 1.0 if stretch else speed, vi, parts=self.parts)
+        try:
+            while True:
+                with self.lock:
+                    w = next(gen, None)
+                    if w is None:
+                        w, last = (stretch.end() if stretch else None), True
+                    else:
+                        w, last = (stretch.push(w) if stretch else w), False
+                if w is not None and len(w):
+                    yield to_pcm16(w)
+                if last:
+                    return
+        finally:
+            gen.close()
+
+
+class WsolaStream:
+    """bgmtts.tts.wsola() on audio that arrives in pieces: push() returns the output that is final so far, end() the
+    rest. The result is identical to wsola(whole audio, rate): window k is computed as soon as all the input it can
+    look at (its +-tol search range and the continuation of the previous window) has arrived; the zero padding of the
+    original is appended at end()."""
+
+    def __init__(self, rate: float, win: int = 720, tol: int = 240):
+        self.rate, self.win, self.tol, self.hop = rate, win, tol, win // 2
+        self.w = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(win) / win)).astype(np.float32)
+        self.xp = np.zeros(tol, np.float32)  # the padded input from xp index self.base on
+        self.base = 0
+        self.n_in = 0                         # input samples received
+        self.k = 0                            # next window
+        self.prev = tol                       # xp start of the previous window
+        self.acc = np.zeros(win, np.float32)  # overlap-add of output [k*hop, k*hop + win)
+
+    def _target(self, k: int) -> int:
+        return self.tol + int(round(k * self.hop * self.rate))
+
+    def _window(self) -> np.ndarray:
+        """Process window k; returns its finished output hop."""
+        k, hop, win, tol = self.k, self.hop, self.win, self.tol
+        target = self._target(k)
+        if k == 0:
+            best = target
+        else:
+            b = self.base
+            nat = self.xp[self.prev + hop - b: self.prev + hop + win - b]
+            lo = max(0, target - tol)
+            seg = self.xp[lo - b: target + tol + win - b]
+            best = lo + int(np.argmax(np.correlate(seg, nat, mode="valid")))
+        self.acc += self.xp[best - self.base: best + win - self.base] * self.w
+        self.prev = best
+        self.k += 1
+        out = self.acc[:hop].copy()
+        self.acc = np.concatenate([self.acc[hop:], np.zeros(hop, np.float32)])
+        # input before both the next window's search range and its continuation point is no longer needed
+        keep = min(self.prev, max(0, self._target(self.k) - tol))
+        if keep > self.base:
+            self.xp = self.xp[keep - self.base:]
+            self.base = keep
+        return out
+
+    def push(self, x: np.ndarray) -> np.ndarray:
+        self.xp = np.concatenate([self.xp, x.astype(np.float32)])
+        self.n_in += len(x)
+        out = []
+        while self._target(self.k) + self.tol + self.win <= self.tol + self.n_in:
+            out.append(self._window())
+        return np.concatenate(out) if out else np.zeros(0, np.float32)
+
+    def end(self) -> np.ndarray:
+        n_out = int(self.n_in / self.rate)
+        done = self.k * self.hop
+        pad = self.win + self.tol + int(self.hop * self.rate) + 1
+        self.xp = np.concatenate([self.xp, np.zeros(pad, np.float32)])
+        out = []
+        while self.k * self.hop < n_out:
+            out.append(self._window())
+        out.append(self.acc)  # the overlap of the last window, cut below
+        rest = np.concatenate(out)
+        return rest[: max(0, n_out - done)]
+
+
+def to_pcm16(w) -> bytes:
+    return (np.clip(w, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
 
 
 # ---------------------------------------------------------------- server
@@ -414,7 +535,8 @@ class Server:
             if op == "ping":
                 conn.send_bytes(b"P" + json.dumps({"version": VERSION, "protocol": PROTOCOL, "pid": os.getpid(),
                                                    "load_seconds": round(self.synth.load_seconds, 2),
-                                                   "stress": self.synth.stress_name}).encode())
+                                                   "stress": self.synth.stress_name,
+                                                   "streaming": bool(self.synth.parts)}).encode())
             elif op == "quit":
                 conn.send_bytes(b"D")
                 self.stop.set()
@@ -446,20 +568,27 @@ class Server:
         t0 = time.perf_counter()
         self.synth.sync_stress()
         n = 0
+        first = None
         for vi, s in self.synth.sentences(text, voice, tags):
+            sent = False
             try:
-                pcm = self.synth.pcm(s, vi, speed)
-            except Exception as e:  # noqa: BLE001 — skip the sentence, keep reading
+                for pcm in self.synth.chunks(s, vi, speed):
+                    if not sent:
+                        conn.send_bytes(b"S" + s.encode("utf-8"))
+                        sent = True
+                    conn.send_bytes(b"A" + pcm)
+                    if first is None:
+                        first = time.perf_counter() - t0
+                        log.debug("first audio after %.3f s", first)
+            except (BrokenPipeError, EOFError, ConnectionError, OSError):
+                raise  # the client stopped listening
+            except Exception as e:  # noqa: BLE001 — skip (the rest of) the sentence, keep reading
                 log.warning("synth failed (%s): %r", e, s[:80])
                 conn.send_bytes(b"E" + str(e).encode("utf-8", "replace"))
-                continue
-            conn.send_bytes(b"S" + s.encode("utf-8"))
-            conn.send_bytes(b"A" + pcm)
-            if n == 0:
-                log.debug("first sentence after %.2f s", time.perf_counter() - t0)
-            n += 1
+            n += sent
         conn.send_bytes(b"D")
-        log.info("spoke %d sentence(s), %d chars, %.2f s", n, len(text), time.perf_counter() - t0)
+        log.info("spoke %d sentence(s), %d chars, first audio %.2f s, total %.2f s", n, len(text), first or 0.0,
+                 time.perf_counter() - t0)
 
     def watchdog(self):
         while not self.stop.wait(10):

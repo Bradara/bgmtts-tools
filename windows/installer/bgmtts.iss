@@ -2,7 +2,7 @@
 ; Build: powershell -File windows\installer\build.ps1   (needs build\win\root from windows\host\build_host.py)
 
 #ifndef AppVersion
-  #define AppVersion "0.1.5"
+  #define AppVersion "0.2.0"
 #endif
 #define Root "..\..\build\win\root"
 #define Clsid "{{F9FEAB77-A8AB-4585-82BB-9239C11AFEDE}"
@@ -16,7 +16,7 @@ AppVerName=BGMTTS {#AppVersion}
 AppVersion={#AppVersion}
 AppPublisher=BGMTTS project
 AppPublisherURL=https://huggingface.co/monydochev/bgmtts
-AppComments=Български глас за Windows (SAPI 5), офлайн. Гласове: bgmtts от monydochev, CC BY-NC 4.0.
+AppComments=Български глас за Windows (SAPI 5), офлайн. Гласове: bgmtts от monydochev, MIT.
 DefaultDirName={autopf}\BGMTTS
 DefaultGroupName=BGMTTS
 DisableProgramGroupPage=yes

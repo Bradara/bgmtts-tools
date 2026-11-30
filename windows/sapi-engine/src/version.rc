@@ -13,7 +13,7 @@ BEGIN
       VALUE "FileDescription", "BGMTTS SAPI 5 text-to-speech engine (Bulgarian, bgmtts)"
       VALUE "FileVersion", "0.1.1"
       VALUE "InternalName", "bgmtts_sapi"
-      VALUE "LegalCopyright", "CC BY-NC 4.0; voices: bgmtts by monydochev"
+      VALUE "LegalCopyright", "MIT; voices: bgmtts (c) 2026 Mony Dochev"
       VALUE "OriginalFilename", "bgmtts_sapi.dll"
       VALUE "ProductName", "BGMTTS"
       VALUE "ProductVersion", "0.1.1"
