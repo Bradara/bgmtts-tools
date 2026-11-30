@@ -39,7 +39,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
 
 PROTOCOL = 1
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 SR = 24000
 log = logging.getLogger("bgmtts-host")
 
@@ -277,6 +277,41 @@ def split_long(sentence: str, max_len: int = 250) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- stress model ("речник")
+# small is installed with the voice; base/large are downloaded per user by tools/bgmtts-settings.ps1 into
+# %LOCALAPPDATA%\BGMTTS\models (checked there by size and SHA-256) and chosen in HKCU\Software\BGMTTS StressModel.
+STRESS_MODELS = {"small": ("stress_small.onnx", 18430612), "base": ("stress_base.onnx", 100648995),
+                 "large": ("stress_large.onnx", 238771785)}
+
+
+def user_models() -> Path:
+    return Path(os.environ.get("LOCALAPPDATA", ".")) / "BGMTTS" / "models"
+
+
+def wanted_stress() -> str:
+    r"""BGMTTS_STRESS, else HKCU\Software\BGMTTS StressModel, else small."""
+    name = os.environ.get("BGMTTS_STRESS", "")
+    if not name:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\BGMTTS") as k:
+                name = str(winreg.QueryValueEx(k, "StressModel")[0])
+        except OSError:
+            name = ""
+    name = name.strip().lower()
+    return name if name in STRESS_MODELS else "small"
+
+
+def stress_file(name: str, model_dir: Path) -> tuple[str, Path]:
+    """(the model actually usable, its path): a downloaded model only when complete, else small."""
+    if name != "small":
+        f, size = STRESS_MODELS[name]
+        p = user_models() / f
+        if p.is_file() and p.stat().st_size == size:
+            return name, p
+    return "small", model_dir / STRESS_MODELS["small"][0]
+
+
 # ---------------------------------------------------------------- synthesis
 class Synth:
     def __init__(self, model_dir: Path, threads: int):
@@ -299,12 +334,38 @@ class Synth:
         self.tts = TTS(model_dir=str(model_dir), stress=None)  # loads the frontend data; sessions replaced below
         self.tts._text = ort.InferenceSession(str(model_dir / "text.int8.onnx"), so, providers=prov)
         self.tts._dec = ort.InferenceSession(str(model_dir / "decoder.int8.onnx"), so, providers=prov)
-        self.tts._stress = ort.InferenceSession(str(model_dir / "stress_small.onnx"), so, providers=prov)
+        self.ort, self.so, self.prov, self.model_dir = ort, so, prov, model_dir
+        self.stress_wanted = wanted_stress()
+        self.stress_name, path = stress_file(self.stress_wanted, model_dir)
+        self.tts._stress = ort.InferenceSession(str(path), so, providers=prov)
         self.mod = tts_mod
         self.lock = threading.Lock()
         self.tts.synth("Проба.")  # warm up
         self.load_seconds = time.perf_counter() - t0
-        log.info("models loaded from %s in %.1f s (threads=%d)", model_dir, self.load_seconds, threads)
+        log.info("models loaded from %s in %.1f s (threads=%d, stress model %s)", model_dir, self.load_seconds,
+                 threads, self.stress_name)
+
+    def sync_stress(self):
+        """Load the stress model chosen in the settings if it changed (checked before every reading)."""
+        wanted = wanted_stress()
+        if wanted == self.stress_wanted:
+            return
+        self.stress_wanted = wanted
+        name, path = stress_file(wanted, self.model_dir)
+        if name == self.stress_name:
+            if name != wanted:
+                log.warning("stress model %s is not downloaded; using %s", wanted, name)
+            return
+        t0 = time.perf_counter()
+        try:
+            sess = self.ort.InferenceSession(str(path), self.so, providers=self.prov)
+        except Exception:  # noqa: BLE001
+            log.exception("cannot load the stress model %s", path)
+            return
+        with self.lock:
+            self.tts._stress = sess
+            self.stress_name = name
+        log.info("stress model %s loaded in %.1f s", name, time.perf_counter() - t0)
 
     def sentences(self, text: str, voice: str, tags: bool):
         text = expand_abbrev(sanitize(text))
@@ -352,7 +413,8 @@ class Server:
             op = req.get("op")
             if op == "ping":
                 conn.send_bytes(b"P" + json.dumps({"version": VERSION, "protocol": PROTOCOL, "pid": os.getpid(),
-                                                   "load_seconds": round(self.synth.load_seconds, 2)}).encode())
+                                                   "load_seconds": round(self.synth.load_seconds, 2),
+                                                   "stress": self.synth.stress_name}).encode())
             elif op == "quit":
                 conn.send_bytes(b"D")
                 self.stop.set()
@@ -382,6 +444,7 @@ class Server:
         voice = str(req.get("voice", "woman"))
         tags = bool(req.get("tags", False))
         t0 = time.perf_counter()
+        self.synth.sync_stress()
         n = 0
         for vi, s in self.synth.sentences(text, voice, tags):
             try:

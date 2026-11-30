@@ -106,7 +106,7 @@ windows/
   host/                       bgmtts_host.py (named pipe сървър), build_host.py (вграден Python), test_host.py
   sapi-engine/                bgmtts_sapi.dll (C++, CMake, build.ps1), test/sapi_test.cpp (SAPI клиент)
   installer/                  bgmtts.iss (Inno Setup 6), build.ps1
-  tools/                      register-dev.ps1 (тест без админ), try-voice.ps1
+  tools/                      register-dev.ps1 (тест без админ), try-voice.ps1, bgmtts-settings.ps1 (речник)
   build-all.ps1               всичко за Windows → dist/bgmtts-setup-<v>.exe
 macos/                        (етап 4)
 third_party/, build/          изтеглени и генерирани файлове, не се пазят в git
@@ -212,6 +212,13 @@ npm run lint:firefox         # web-ext lint (валидаторът на AMO)
 една и съща) и `%LOCALAPPDATA%\BGMTTS\host.log` (фоновият процес). Рестарт на Windows не е нужен. След инсталация
 или обновяване трябва да се рестартират само програмите, които вече са били отворени (те кешират списъка с
 гласове).
+
+**Речник (модел за ударенията).** Пряк път „BGMTTS — речник за ударенията“ в менюто „Старт“ отваря малка
+програма (`tools\bgmtts-settings.ps1`): избор Малък (вграден) / Среден 100 MB / Голям 240 MB, „Свали“ с
+напредък и проверка на SHA-256, „Изтрий“. Свалените модели са за текущия потребител в
+`%LOCALAPPDATA%\BGMTTS\models`, а изборът е в `HKCU\Software\BGMTTS` → `StressModel`. Не трябват администраторски
+права. Гласът сменя модела сам преди следващото четене, без рестарт. Докато избраният модел не е изтеглен, се
+ползва малкият. От командния ред: `bgmtts-settings.ps1 -Status`, `-Model base -Download`, `-Remove base`.
 
 ```text
 програма ──SAPI──► bgmtts_sapi.dll (x64 или x86, C++)

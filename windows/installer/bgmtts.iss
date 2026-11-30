@@ -2,7 +2,7 @@
 ; Build: powershell -File windows\installer\build.ps1   (needs build\win\root from windows\host\build_host.py)
 
 #ifndef AppVersion
-  #define AppVersion "0.1.3"
+  #define AppVersion "0.1.5"
 #endif
 #define Root "..\..\build\win\root"
 #define Clsid "{{F9FEAB77-A8AB-4585-82BB-9239C11AFEDE}"
@@ -36,6 +36,8 @@ UninstallDisplayIcon={app}\host\python\bgmtts-host.exe
 CloseApplications=no
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription=BGMTTS — Bulgarian SAPI voices
+; the stress model choice and the downloaded models are per user (HKCU, %LOCALAPPDATA%), removed on uninstall
+UsedUserAreasWarning=no
 
 [Languages]
 Name: "bg"; MessagesFile: "compiler:Languages\Bulgarian.isl"
@@ -48,6 +50,8 @@ bg.RunNow=Стартирай гласа сега
 en.RunNow=Start the voice now
 bg.TryVoice=Проба на гласа BGMTTS
 en.TryVoice=Try the BGMTTS voice
+bg.Settings=BGMTTS — речник за ударенията
+en.Settings=BGMTTS — stress model
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
@@ -58,10 +62,14 @@ Source: "{#Root}\x86\bgmtts_sapi.dll"; DestDir: "{app}\x86"; Flags: ignoreversio
 Source: "{#Root}\host\*"; DestDir: "{app}\host"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tools\try-voice.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
+Source: "..\tools\bgmtts-settings.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{cm:TryVoice}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\try-voice.ps1"""; WorkingDir: "{app}"
+Name: "{group}\{cm:Settings}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\tools\bgmtts-settings.ps1"""; \
+  WorkingDir: "{app}"; IconFilename: "{app}\host\python\bgmtts-host.exe"
 
 [Registry]
 ; COM class of the engine, 64-bit and 32-bit views
@@ -91,6 +99,9 @@ Root: HKLM32; Subkey: "Software\Classes\CLSID\{#Clsid}\InprocServer32"; ValueTyp
 #emit Voice("HKLM32", "BGMTTS_bgBG_Woman", "BGMTTS Симона", "woman", "Female")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
 
+; the stress model choice of the user who uninstalls (bgmtts-settings.ps1 creates it)
+Root: HKCU; Subkey: "Software\BGMTTS"; Flags: uninsdeletekey dontcreatekey
+
 ; start the host at sign-in for every user (one host per Windows session)
 Root: HKLM64; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "BGMTTS host"; \
   ValueData: """{#HostExe}"" ""{app}\host\bgmtts_host.py"""; Tasks: autostart; Flags: uninsdeletevalue
@@ -107,6 +118,7 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM bgmtts-host.exe"; Flags: run
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\host"
+Type: filesandordirs; Name: "{localappdata}\BGMTTS\models"
 
 [Code]
 procedure StopHosts();
