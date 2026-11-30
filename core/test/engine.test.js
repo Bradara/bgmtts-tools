@@ -1,7 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { sanitize, splitLong, splitVoices, splitSentences, splitBlocks, pauseFit, encodeWav, toInt16, voiceName, SAMPLE_RATE } from "../engine.js";
+import { expandAbbrev, sanitize, splitLong, splitVoices, splitSentences, splitBlocks, pauseFit, encodeWav, toInt16, voiceName, SAMPLE_RATE } from "../engine.js";
+
+test("expandAbbrev", () => {
+  assert.equal(expandAbbrev("около 4000 г. пр. Х. в Месопотамия"), "около 4000 години преди Христа в Месопотамия");
+  assert.equal(expandAbbrev("1 г. сл. Хр."), "една година след Христа");
+  assert.equal(expandAbbrev("през 44 г. пр. Х."), "през 44 г. пр. Хр."); // the year itself: ordinal (normalizer)
+  assert.equal(expandAbbrev("през XIX в. в Европа"), "през 19-ти век в Европа");
+  assert.equal(expandAbbrev("V век, XXI век, XVII в."), "5-ти век, 21-ви век, 17-ти век");
+  assert.equal(expandAbbrev("вж. стр. 5, ок. 20 души, г-н Иванов, св. Иван"), "виж стр. 5, около 20 души, господин Иванов, свети Иван");
+  assert.equal(expandAbbrev("Обикновен текст. В 1878 г. е Освобождението."), "Обикновен текст. В 1878 г. е Освобождението.");
+});
 
 test("voiceName", () => {
   assert.equal(voiceName("Мъж"), "man");

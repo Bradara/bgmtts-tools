@@ -129,6 +129,40 @@ try {
   check(!view.timeout && view.before.units === 4 && !view.before.editing && view.pos === view.expect && view.after.cur === 2,
     `popup view: ${JSON.stringify(view)}`);
 
+  // stress model download (--models: ~100 MB from huggingface.co), switch, read, delete
+  if (process.argv.includes("--models")) {
+    const dl = await page.evaluate(() => new Promise((resolve) => {
+      const api = globalThis.browser ?? globalThis.chrome;
+      const t0 = performance.now();
+      let progress = 0;
+      const listener = (m) => {
+        if (m?.target !== "event" || m.type !== "models") return;
+        if (m.download?.phase === "download") progress++;
+        if (m.done || m.error) {
+          api.runtime.onMessage.removeListener(listener);
+          resolve({ done: m.done, error: m.error, progress, secs: (performance.now() - t0) / 1000 });
+        }
+      };
+      api.runtime.onMessage.addListener(listener);
+      globalThis.__bgm.call("downloadModel", { name: "base" });
+      setTimeout(() => resolve({ timeout: true, progress }), 600000);
+    }));
+    check(dl.done === "base", `download base: ${JSON.stringify(dl)}`);
+    const used = await page.evaluate(async () => {
+      const api = globalThis.browser ?? globalThis.chrome;
+      await api.storage.local.set({ stressModel: "base" });
+      await globalThis.__bgm.call("preload");
+      const m = await globalThis.__bgm.call("models");
+      const t = await globalThis.__bgm.call("synthTest", { text: "Около 4000 г. пр. Х. в Месопотамия." });
+      await globalThis.__bgm.call("removeModel", { name: "base" });
+      await api.storage.local.set({ stressModel: "small" });
+      const after = await globalThis.__bgm.call("models");
+      return { active: m.active, installed: m.installed, samples: t.samples, after: after.installed };
+    });
+    check(used.active === "base" && used.installed.base && used.samples > 0 && !used.after.base,
+      `use + delete base: ${JSON.stringify(used)}`);
+  }
+
   // the "read page" extraction on a sample page (the extension injects the same function with activeTab)
   const sample = await browser.newPage();
   await sample.setContent(`<meta charset=utf-8><nav>Начало | Новини | Контакти</nav><article><h1>Заглавие</h1>

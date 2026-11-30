@@ -1,7 +1,7 @@
 // Small cross-browser layer: Firefox has promise-based `browser.*`, Chrome MV3 has promise-based `chrome.*`.
 export const api = globalThis.browser ?? globalThis.chrome;
 
-export const DEFAULTS = { voice: "woman", speed: 1.0, volume: 1.0, fontSize: 14 };
+export const DEFAULTS = { voice: "woman", speed: 1.0, volume: 1.0, fontSize: 14, stressModel: "small" };
 export const MAX_TEXT = 200000; // characters read in one go (~3 hours of speech)
 
 export async function getSettings() {

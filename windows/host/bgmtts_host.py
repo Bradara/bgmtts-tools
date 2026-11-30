@@ -39,7 +39,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
 
 PROTOCOL = 1
-VERSION = "0.1.1"
+VERSION = "0.1.4"
 SR = 24000
 log = logging.getLogger("bgmtts-host")
 
@@ -175,6 +175,73 @@ def sanitize(text: str) -> str:
     return _WORD.sub(_fix_word, s)
 
 
+# abbreviations the upstream normalizer does not know (see core/engine.js expandAbbrev; keep the two in step)
+_B0 = r"(?<![^\W_])"  # start of a word
+_UP = r"(?=[А-ЯЀЍA-Z])"
+_ABBR = [(re.compile(a), b) for a, b in [
+    (_B0 + r"(пр|сл)\.\s*Х\.(?![^\W\d_])", r"\1. Хр."),
+    (_B0 + r"пр\.\s*(?=Христа)", "преди "),
+    (_B0 + r"сл\.\s*(?=Христа)", "след "),
+    (_B0 + r"вр\.\s*изп\.\s*", "временно изпълняващ "),
+    (_B0 + r"гл\.\s*ас\.\s*", "главен асистент "),
+    (_B0 + r"бел\.\s*ред\.", "бележка на редакцията"),
+    (_B0 + r"г-н(?![^\W\d_])", "господин"), (_B0 + r"Г-н(?![^\W\d_])", "Господин"),
+    (_B0 + r"г-жа(?![^\W\d_])", "госпожа"), (_B0 + r"Г-жа(?![^\W\d_])", "Госпожа"),
+    (_B0 + r"г-ца(?![^\W\d_])", "госпожица"), (_B0 + r"Г-ца(?![^\W\d_])", "Госпожица"),
+    (_B0 + r"о-в(?![^\W\d_])", "остров"),
+    (_B0 + r"вж\.\s*", "виж "), (_B0 + r"Вж\.\s*", "Виж "),
+    (_B0 + r"ок\.\s*", "около "), (_B0 + r"Ок\.\s*", "Около "),
+    (_B0 + r"св\.\s*" + _UP, "свети "), (_B0 + r"Св\.\s*" + _UP, "Свети "),
+    (_B0 + r"акад\.\s*", "академик "),
+    (_B0 + r"ген\.\s*" + _UP, "генерал "),
+    (_B0 + r"срв\.\s*", "сравни "),
+    (_B0 + r"изд\.\s*(?=[А-ЯЀЍA-Z„\"«])", "издателство "),
+    (_B0 + r"макс\.\s*", "максимум "),
+    (_B0 + r"мин\.\s*(?=\d)", "минимум "),
+]]
+_ERA = re.compile(r"(?:(" + _B0 + r"[^\W\d_]+)(\s+))?" + _B0 +
+                  r"(\d{1,3}(?:[  ]?\d{3})*|\d+)\s*(?:г\.|год\.)\s*(пр|сл)\.\s*Хр\.")
+_CENTURY = re.compile(_B0 + r"([IVXLC]{1,7})\s*(?:в\.|век)")
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+
+
+def _roman(s: str) -> int:
+    n = 0
+    for i, c in enumerate(s):
+        v = _ROMAN[c]
+        n += -v if i + 1 < len(s) and _ROMAN[s[i + 1]] > v else v
+    return n
+
+
+def _ord_suffix(n: int) -> str:
+    if 11 <= n % 100 <= 19:
+        return "ти"
+    return {1: "ви", 2: "ри", 7: "ми", 8: "ми"}.get(n % 10, "ти")
+
+
+def _era(m: re.Match) -> str:
+    word, sp, num, era = m.group(1), m.group(2), m.group(3), m.group(4)
+    if word and word.lower() in ("през", "в", "във", "от", "до"):
+        return m.group(0)
+    n = int(re.sub(r"\D", "", num))
+    years = "една година" if n == 1 else f"{num} години"
+    return f"{word + sp if word else ''}{years} {'преди' if era == 'пр' else 'след'} Христа"
+
+
+def _century(m: re.Match) -> str:
+    n = _roman(m.group(1))
+    return f"{n}-{_ord_suffix(n)} век" if 1 <= n <= 30 else m.group(0)
+
+
+def expand_abbrev(text: str) -> str:
+    """Write out "4000 г. пр. Х.", "XIX в.", "вж.", "ок.", "г-н", ... (see core/engine.js expandAbbrev)."""
+    s = text
+    for rx, to in _ABBR:
+        s = rx.sub(to, s)
+    s = _ERA.sub(_era, s)
+    return _CENTURY.sub(_century, s)
+
+
 _BLOCK_PART = re.compile(r".*?(?:[.!?…]+[\"»“”)]?(?=\s|$)|$)\s*", re.S)
 
 
@@ -240,7 +307,7 @@ class Synth:
         log.info("models loaded from %s in %.1f s (threads=%d)", model_dir, self.load_seconds, threads)
 
     def sentences(self, text: str, voice: str, tags: bool):
-        text = sanitize(text)
+        text = expand_abbrev(sanitize(text))
         vi = self.mod._voice(voice)
         segs = []
         if tags:

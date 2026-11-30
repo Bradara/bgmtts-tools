@@ -167,7 +167,56 @@ api.runtime.onMessage.addListener((m) => {
     $("progress").firstElementChild.style.width = `${Math.round(m.frac * 100)}%`;
     $("hint").textContent = m.text;
   } else if (m.type === "utt" && m.event === "error") $("hint").textContent = m.message;
+  else if (m.type === "models") onModels(m);
 });
+
+// ---- stress model ("речник"): choose, download with progress, delete ------------------------------------
+const MODEL = { small: "малък", base: "среден", large: "голям" };
+const MODEL_THE = { small: "малкия", base: "средния", large: "големия" };
+const MB = (b) => (b / 1e6).toFixed(b < 1e8 ? 1 : 0);
+let models = { installed: { small: true }, active: null, download: null };
+
+function renderModels() {
+  const sel = $("stress").value;
+  const d = models.download;
+  const inst = !!models.installed?.[sel];
+  $("stressv").textContent = models.active ? `в употреба: ${MODEL[models.active] || models.active}` : "";
+  $("modelGet").hidden = !!d || inst || sel === "small";
+  $("modelCancel").hidden = !d;
+  $("modelDel").hidden = !!d || !inst || sel === "small";
+  $("modelBar").hidden = !d;
+  if (d) {
+    const frac = d.total ? d.loaded / d.total : 0;
+    $("modelBar").firstElementChild.style.width = `${Math.round(frac * 100)}%`;
+    $("modelText").textContent = d.phase === "verify" ? `Проверявам ${MODEL_THE[d.name]} речник…`
+      : `Свалям ${MODEL_THE[d.name]} речник: ${MB(d.loaded)} от ${MB(d.total)} MB (${Math.round(frac * 100)}%)`;
+  } else if (sel === "small") $("modelText").textContent = "Вграден, работи веднага.";
+  else if (inst) $("modelText").textContent = models.active === sel ? "Изтеглен и зареден." : "Изтеглен — зарежда се при следващото четене.";
+  else $("modelText").textContent = "Не е изтеглен (от huggingface.co). Дотогава се ползва малкият.";
+}
+
+function onModels(m) {
+  models = { ...models, ...m, installed: m.installed ?? models.installed };
+  if ("download" in m) models.download = m.download;
+  if (m.error) $("hint").textContent = `Речникът не се изтегли: ${m.error}`;
+  if (m.done) {
+    $("hint").textContent = "Речникът е изтеглен.";
+    if ($("stress").value === m.done) call("preload").then(render).catch(() => {});
+  }
+  renderModels();
+}
+
+$("stress").onchange = async () => {
+  await setSettings({ stressModel: $("stress").value });
+  renderModels();
+  if (models.installed?.[$("stress").value]) call("preload").then(render).catch(() => {});
+};
+$("modelGet").onclick = async () => {
+  const r = await call("downloadModel", { name: $("stress").value });
+  if (r && r.ok === false) $("hint").textContent = r.error === "busy" ? "Вече се сваля друг речник." : r.error;
+};
+$("modelCancel").onclick = () => call("cancelDownload");
+$("modelDel").onclick = () => call("removeModel", { name: $("stress").value });
 
 async function speak() {
   $("hint").textContent = "";
@@ -205,6 +254,7 @@ $("voice").value = s.voice;
 $("speed").value = s.speed;
 $("volume").value = s.volume;
 $("font").value = s.fontSize;
+$("stress").value = s.stressModel;
 const showValues = () => {
   $("speedv").textContent = Number($("speed").value).toFixed(2);
   $("volumev").textContent = `${Math.round($("volume").value * 100)}%`;
@@ -232,7 +282,8 @@ if (key("read-selection")) $("hint").textContent = `${key("read-selection")} —
 setMode(true);
 await syncDoc();
 render(await call("getState"));
-call("preload").then(render).catch(() => {});
+call("preload").then(render).then(() => call("models")).then((m) => m && onModels(m)).catch(() => {});
+call("models").then((m) => m && onModels(m)).catch(() => {});
 
 // hook for automated checks (scripts/extension_check.mjs)
 globalThis.__bgm = {

@@ -54,17 +54,32 @@ export function createLocator(text, from = 0) {
   };
 }
 
-/** Display units: every non-empty line, cut at sentence ends (as the engine cuts blocks). [{start, end, para}] */
+// a dot after these is not a sentence end (the engine writes them out: "4000 г. пр. Хр.", "ул. Раковски")
+const ABBR_END = /(?:^|[^\p{L}])(?:г|год|гр|пр|сл|хр|х|в|вв|ул|бул|пл|проф|доц|акад|ген|св|с|ок|вж|стр|чл|ал|напр|др|им|изд|срв|мин|макс|бел|ред|изп|вр|гл|ас|ст|лв|млн|млрд|хил|кв|км|ч|сек|тел|бр|вкл|нар|сп)\.\s*$/iu;
+const INITIAL = /(?:^|\s)\p{Lu}\.\s*$/u; // "Х.", "Й. Йовков"
+
+/** Display units: every non-empty line, cut at sentence ends (as the engine cuts blocks), but not after an
+ *  abbreviation or an initial, nor before a lower-case word. [{start, end, para}] */
 export function units(text) {
   const out = [];
   let para = 0;
   let off = 0;
   for (const line of text.split("\n")) {
     if (line.trim()) {
+      let open = null;
       for (const m of line.matchAll(/.*?(?:[.!?…]+["»“”)]?(?=\s|$)|$)\s*/gsu)) {
         if (!m[0].trim()) continue;
-        out.push({ start: off + m.index, end: off + m.index + m[0].length, para });
+        const start = off + m.index;
+        const end = start + m[0].length;
+        if (open && (ABBR_END.test(open.text) || INITIAL.test(open.text) || /^[\p{Ll}\d]/u.test(m[0]))) {
+          open.end = end;
+          open.text += m[0];
+          continue;
+        }
+        open = { start, end, para, text: m[0] };
+        out.push(open);
       }
+      for (const u of out) delete u.text;
       para++;
     }
     off += line.length + 1;

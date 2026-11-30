@@ -145,6 +145,66 @@ export function sanitize(text) {
   });
 }
 
+// ---- abbreviations the upstream normalizer leaves as they are (or reads as a sentence end) -------------------
+const B0 = "(?<![\\p{L}\\p{N}])"; // start of a word
+const ABBR = [
+  // "пр. Х." / "сл. Х." / "пр. Христа" -> the forms the normalizer knows
+  [/(?<![\p{L}\p{N}])(пр|сл)\.\s*Х\.(?!\p{L})/gu, "$1. Хр."],
+  [/(?<![\p{L}\p{N}])пр\.\s*(?=Христа)/gu, "преди "],
+  [/(?<![\p{L}\p{N}])сл\.\s*(?=Христа)/gu, "след "],
+  [/(?<![\p{L}\p{N}])вр\.\s*изп\.\s*/gu, "временно изпълняващ "],
+  [/(?<![\p{L}\p{N}])гл\.\s*ас\.\s*/gu, "главен асистент "],
+  [/(?<![\p{L}\p{N}])бел\.\s*ред\./gu, "бележка на редакцията"],
+  [/(?<![\p{L}\p{N}])г-н(?!\p{L})/gu, "господин"], [/(?<![\p{L}\p{N}])Г-н(?!\p{L})/gu, "Господин"],
+  [/(?<![\p{L}\p{N}])г-жа(?!\p{L})/gu, "госпожа"], [/(?<![\p{L}\p{N}])Г-жа(?!\p{L})/gu, "Госпожа"],
+  [/(?<![\p{L}\p{N}])г-ца(?!\p{L})/gu, "госпожица"], [/(?<![\p{L}\p{N}])Г-ца(?!\p{L})/gu, "Госпожица"],
+  [/(?<![\p{L}\p{N}])о-в(?!\p{L})/gu, "остров"],
+  [/(?<![\p{L}\p{N}])вж\.\s*/gu, "виж "], [/(?<![\p{L}\p{N}])Вж\.\s*/gu, "Виж "],
+  [/(?<![\p{L}\p{N}])ок\.\s*/gu, "около "], [/(?<![\p{L}\p{N}])Ок\.\s*/gu, "Около "],
+  [/(?<![\p{L}\p{N}])св\.\s*(?=\p{Lu})/gu, "свети "], [/(?<![\p{L}\p{N}])Св\.\s*(?=\p{Lu})/gu, "Свети "],
+  [/(?<![\p{L}\p{N}])акад\.\s*/gu, "академик "],
+  [/(?<![\p{L}\p{N}])ген\.\s*(?=\p{Lu})/gu, "генерал "],
+  [/(?<![\p{L}\p{N}])срв\.\s*/gu, "сравни "],
+  [/(?<![\p{L}\p{N}])изд\.\s*(?=\p{Lu}|[„"«])/gu, "издателство "],
+  [/(?<![\p{L}\p{N}])макс\.\s*/gu, "максимум "],
+  [/(?<![\p{L}\p{N}])мин\.\s*(?=\d)/gu, "минимум "],
+];
+const ROMAN = { I: 1, V: 5, X: 10, L: 50, C: 100 };
+function roman(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const v = ROMAN[s[i]];
+    n += i + 1 < s.length && ROMAN[s[i + 1]] > v ? -v : v;
+  }
+  return n;
+}
+const ordSuffix = (n) => {
+  const t = n % 100;
+  if (t >= 11 && t <= 19) return "ти";
+  return { 1: "ви", 2: "ри", 7: "ми", 8: "ми" }[n % 10] ?? "ти";
+};
+
+/** Write out abbreviations that the upstream normalizer does not know: "4000 г. пр. Х." (read as "четири хиляди
+ *  години преди Христа"; after през/в/от/до it stays an ordinal year), "XIX в." / "V век", "вж.", "ок.", "св.",
+ *  "г-н", "акад." ... Text without them comes out unchanged. */
+export function expandAbbrev(text) {
+  let s = text;
+  for (const [re, to] of ABBR) s = s.replace(re, to);
+  // years before/after Christ: a cardinal number of years unless it names the year (през 44 г. пр. Хр.)
+  s = s.replace(new RegExp(`(?:(${B0}\\p{L}+)(\\s+))?${B0}(\\d{1,3}(?:[ \\u00a0]?\\d{3})*|\\d+)\\s*(?:г\\.|год\\.)\\s*(пр|сл)\\.\\s*Хр\\.`, "gu"),
+    (all, word, sp, num, era) => {
+      if (word && /^(през|в|във|от|до)$/i.test(word)) return all;
+      const n = Number(num.replace(/\D/g, ""));
+      return `${word ? word + sp : ""}${n === 1 ? "една година" : `${num} години`} ${era === "пр" ? "преди" : "след"} Христа`;
+    });
+  // centuries: "XIX в." / "V век" -> "19-ти век" (the normalizer reads it as an ordinal)
+  s = s.replace(new RegExp(`${B0}([IVXLC]{1,7})\\s*(?:в\\.|век)`, "gu"), (all, r) => {
+    const n = roman(r);
+    return n >= 1 && n <= 30 ? `${n}-${ordSuffix(n)} век` : all;
+  });
+  return s;
+}
+
 /** Remove stress marks. */
 export const unmark = (s) => s.normalize("NFD").replace(/[̀́]/g, "").normalize("NFC");
 
@@ -210,11 +270,13 @@ export class BgmTTS {
    * @param {object} o.ort              onnxruntime-web or onnxruntime-node module
    * @param {(name:string)=>Promise<Uint8Array>} o.load   reads a file from ASSET_FILES
    * @param {boolean} [o.stress=true]   load the stress model (else: lexicon only)
+   * @param {string} [o.stressFile]     the stress model file asked from `load` (default ASSET_FILES.stress)
    * @param {boolean} [o.voice=true]    load the voice models (false: a planner that only stresses and splits text)
    * @param {(text:string, frac:number)=>void} [o.onStatus]
    * @param {object} [o.sessionOptions] passed to InferenceSession.create
    */
-  static async create({ ort, load, stress = true, voice = true, onStatus = () => {}, sessionOptions = {} }) {
+  static async create({ ort, load, stress = true, stressFile = ASSET_FILES.stress, voice = true, onStatus = () => {},
+    sessionOptions = {} }) {
     const t = new BgmTTS();
     t.ort = ort;
     const t0 = Date.now();
@@ -246,7 +308,7 @@ export class BgmTTS {
     if (stress) {
       onStatus("Зареждам модела за ударения…", 0.6);
       const [stB, vocabB, namesB] = await Promise.all(
-        [ASSET_FILES.stress, ASSET_FILES.vocab, ASSET_FILES.names].map(load));
+        [stressFile, ASSET_FILES.vocab, ASSET_FILES.names].map(load));
       t.stressSess = await ort.InferenceSession.create(stB, sessionOptions);
       let names = null;
       try { names = createNameModel(namesB); } catch { names = null; }
@@ -321,7 +383,8 @@ export class BgmTTS {
    *  firstMax: cut the first sentence at a comma when it is longer (earlier first sound on slow devices). */
   async *sentences(text, { voice = "woman", stress = true, signal, firstMax = 0, tags = true } = {}) {
     let first = true;
-    const segs = tags ? splitVoices(sanitize(text), voice) : [{ voice: voiceName(voice), text: sanitize(text) }];
+    const clean = expandAbbrev(sanitize(text));
+    const segs = tags ? splitVoices(clean, voice) : [{ voice: voiceName(voice), text: clean }];
     for (const seg of segs) {
       for (const block of splitBlocks(seg.text)) {
         if (signal?.aborted) return;

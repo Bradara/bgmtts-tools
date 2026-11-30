@@ -1,7 +1,7 @@
 // Module Web Worker around core/engine.js (onnxruntime-web, WASM). core/client.js runs one "planner" worker
 // (stress + sentence split) and one or more "voice" workers (one sentence -> PCM each).
 //
-// in:  {type:"init", stress?, voice?, threads?}
+// in:  {type:"init", stress?, stressModel?, voice?, threads?}   stressModel: small (shipped) | base | large (core/models.js)
 //      {type:"plan", id, text, voice?, firstMax?}      -> "sentence"* then "planned"
 //      {type:"synthSentence", id, index, text, voice?, speed?}   -> "pcm"
 //      {type:"cancel", id}                             (plan only; id "*" = everything)
@@ -16,6 +16,7 @@
 
 import * as ort from "../vendor/ort/ort.wasm.min.mjs";
 import { BgmTTS, urlLoader, SAMPLE_RATE } from "./engine.js";
+import { STRESS_MODELS, loadInstalled, stressModelName } from "./models.js";
 
 const post = (m, transfer = []) => self.postMessage(m, transfer);
 let tts = null;
@@ -23,18 +24,29 @@ let ready = null;
 let queue = Promise.resolve();
 const plans = new Map(); // id -> AbortController
 
-async function init({ stress = true, voice = true, threads } = {}) {
+async function init({ stress = true, stressModel = "small", voice = true, threads } = {}) {
   ort.env.wasm.wasmPaths = new URL("../vendor/ort/", import.meta.url).href;
   const n = threads ?? (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1);
   ort.env.wasm.numThreads = n;
+  const assets = urlLoader(new URL("../assets/", import.meta.url));
+  // a downloaded model comes from the Cache API; if it is not there (deleted), the shipped small one is used
+  let model = stressModelName(stressModel);
+  let modelBytes = null;
+  if (stress && !STRESS_MODELS[model].builtin) {
+    modelBytes = await loadInstalled(model).catch(() => null);
+    if (!modelBytes) model = "small";
+  }
+  const stressFile = STRESS_MODELS[model].file;
   tts = await BgmTTS.create({
     ort,
-    load: urlLoader(new URL("../assets/", import.meta.url)),
+    load: (name) => (name === stressFile && modelBytes ? Promise.resolve(modelBytes) : assets(name)),
     stress,
+    stressFile,
     voice,
     onStatus: (text, frac) => post({ type: "status", text, frac }),
   });
-  post({ type: "ready", loadSeconds: tts.loadSeconds, voices: tts.voices, threads: n });
+  modelBytes = null;
+  post({ type: "ready", loadSeconds: tts.loadSeconds, voices: tts.voices, threads: n, stressModel: stress ? model : null });
 }
 
 async function plan({ id, text, voice = "woman", firstMax = 0, tags = true }) {

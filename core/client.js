@@ -15,7 +15,7 @@
 // while playback is paused.
 
 export class BgmClient {
-  constructor(workerUrl, { stress = true, threads, pool } = {}) {
+  constructor(workerUrl, { stress = true, stressModel = "small", threads, pool } = {}) {
     const isolated = globalThis.crossOriginIsolated === true;
     const cores = navigator.hardwareConcurrency || 2;
     this.isolated = isolated;
@@ -30,6 +30,7 @@ export class BgmClient {
     this._jobs = new Map(); // id -> Utterance | Synthesis
     this._paused = false;
 
+    this.stress = stress;
     const make = (init) => {
       const w = new Worker(workerUrl, { type: "module" });
       w.busy = false;
@@ -44,16 +45,38 @@ export class BgmClient {
       w.postMessage({ type: "init", ...init });
       return { w, r };
     };
-    const planner = make({ stress, voice: false, threads: 1 });
+    this._make = make;
+    const planner = make({ stress, stressModel, voice: false, threads: 1 });
     const voices = Array.from({ length: this.poolSize }, () => make({ stress: false, voice: true, threads: this.threads }));
     this.planner = planner.w;
     this.voiceWorkers = voices.map((v) => v.w);
     // progress: the voice workers' status is representative
     this.ready = Promise.all([planner.r, ...voices.map((v) => v.r)]).then(([p, v]) => {
       this.info = { loadSeconds: Math.max(p.loadSeconds, v.loadSeconds), voices: v.voices, threads: this.threads,
-        pool: this.poolSize, isolated };
+        pool: this.poolSize, isolated, stressModel: p.stressModel };
       return this.info;
     });
+  }
+
+  /** Load another stress model: a new planner replaces the old one (what is being read is stopped).
+   *  Resolves with the model actually loaded (small when the requested one is not downloaded). */
+  async setStressModel(stressModel) {
+    this.stop();
+    const old = this.planner;
+    const p = this._make({ stress: this.stress, stressModel, voice: false, threads: 1 });
+    this.planner = p.w;
+    old.terminate();
+    const r = await p.r;
+    if (this.info) this.info.stressModel = r.stressModel;
+    return r.stressModel;
+  }
+
+  /** Stop all workers. */
+  dispose() {
+    this.stop();
+    this.planner.terminate();
+    for (const w of this.voiceWorkers) w.terminate();
+    this.ctx?.close();
   }
 
   _audio() {
