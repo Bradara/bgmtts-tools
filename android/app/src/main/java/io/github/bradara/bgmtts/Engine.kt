@@ -46,9 +46,9 @@ class Engine private constructor(
         return List(a.length()) { a.getJSONObject(it).let { o -> Block(o.getString("voice"), o.getString("text")) } }
     }
 
-    /** One block -> stressed sentences with their symbol ids. */
-    fun sentences(block: String, stress: Boolean = true): List<Sentence> {
-        val a = JSONArray(frontend.call("sentences", block, stress))
+    /** One block -> stressed sentences with their symbol ids; firstMax > 0 cuts the first one at a comma. */
+    fun sentences(block: String, stress: Boolean = true, firstMax: Int = 0): List<Sentence> {
+        val a = JSONArray(frontend.call("sentences", block, stress, firstMax))
         return List(a.length()) {
             val o = a.getJSONObject(it)
             val ids = o.getJSONArray("ids")

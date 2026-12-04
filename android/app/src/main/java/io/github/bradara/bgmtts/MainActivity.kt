@@ -37,6 +37,8 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var loadStart = SystemClock.elapsedRealtime()
     @Volatile private var directStop = false
+    @Volatile private var ttsReady = false
+    private var utterance = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,7 +83,10 @@ class MainActivity : Activity() {
         row.addView(Button(this).apply { text = getString(R.string.speak); setOnClickListener { speak() } })
         row.addView(Button(this).apply { text = getString(R.string.stop); setOnClickListener { tts?.stop(); directStop = true } })
         col.addView(row)
-        col.addView(Button(this).apply { text = getString(R.string.direct_test); setOnClickListener { directTest() } })
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(Button(this).apply { text = getString(R.string.direct_test); setOnClickListener { directTest() } })
+        row2.addView(Button(this).apply { text = getString(R.string.show_log); setOnClickListener { showLog() } })
+        col.addView(row2)
         col.addView(Button(this).apply {
             text = getString(R.string.tts_settings)
             setOnClickListener { openTtsSettings() }
@@ -99,7 +104,9 @@ class MainActivity : Activity() {
         setContentView(scroll)
 
         tts = TextToSpeech(this, { code ->
-            if (code != TextToSpeech.SUCCESS) runOnUiThread { status.text = getString(R.string.tts_failed) }
+            Diag.log("test screen: TTS connection = $code")
+            ttsReady = code == TextToSpeech.SUCCESS
+            if (!ttsReady) runOnUiThread { status.text = getString(R.string.tts_failed) }
         }, packageName)
         pollLoading()
         // adb shell am start -n io.github.bradara.bgmtts/.MainActivity --ez selftest true
@@ -187,12 +194,25 @@ class MainActivity : Activity() {
     private fun showSpeed() { speedLabel.text = getString(R.string.speed, speed / 100f) }
 
     private fun speak() {
-        val t = tts ?: return
+        val t = tts
+        if (t == null || !ttsReady) {
+            // speak() before onInit fails without a sound: say so instead
+            status.text = getString(R.string.tts_connecting)
+            Diag.log("test screen: speak pressed before the TTS connection was ready")
+            return
+        }
         val name = voices.findViewById<RadioButton>(voices.checkedRadioButtonId)?.tag as? String ?: Voices.SIMONA
-        t.voices?.firstOrNull { it.name == name }?.let { t.voice = it }
+        val v = t.voices?.firstOrNull { it.name == name }
+        val setV = if (v != null) t.setVoice(v) else t.setLanguage(Voices.locale)
         t.setSpeechRate(speed / 100f)
         status.text = getString(if (EngineHolder.isReady) R.string.speaking else R.string.loading)
-        t.speak(input.text, TextToSpeech.QUEUE_FLUSH, null, "test")
+        val r = t.speak(input.text, TextToSpeech.QUEUE_FLUSH, null, "test-${++utterance}")
+        Diag.log("test screen: speak() = $r (voice $name found=${v != null}, set=$setV)")
+        if (r != TextToSpeech.SUCCESS) status.text = getString(R.string.speak_failed, r)
+    }
+
+    private fun showLog() {
+        status.text = Diag.tail().ifEmpty { getString(R.string.log_empty) }
     }
 
     private fun openTtsSettings() {

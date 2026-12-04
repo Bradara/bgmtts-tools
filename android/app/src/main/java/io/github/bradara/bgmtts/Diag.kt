@@ -12,11 +12,19 @@ object Diag {
     @Volatile private var file: File? = null
     private val fmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
 
+    /** The app's external files dir (readable with adb also in a release build:
+     *  adb shell cat /sdcard/Android/data/io.github.bradara.bgmtts/files/diag.log), else the internal one. */
     fun init(context: Context) {
-        if (file == null) file = File(context.applicationContext.filesDir, "diag.log").also {
-            if (it.length() > 256 * 1024) it.delete()
-        }
+        if (file != null) return
+        val app = context.applicationContext
+        val dir = try { app.getExternalFilesDir(null) } catch (_: Exception) { null } ?: app.filesDir
+        file = File(dir, "diag.log").also { if (it.length() > 256 * 1024) it.delete() }
     }
+
+    /** The last [lines] lines of the log (shown on the test screen). */
+    fun tail(lines: Int = 60): String = try {
+        file?.readLines()?.takeLast(lines)?.joinToString("\n").orEmpty()
+    } catch (_: Exception) { "" }
 
     @Synchronized
     fun log(msg: String, e: Throwable? = null) {

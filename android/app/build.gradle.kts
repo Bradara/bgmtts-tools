@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.bradara.bgmtts"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.1.2"
     }
 
     // one APK per ABI: onnxruntime alone is 26-45 MB per ABI

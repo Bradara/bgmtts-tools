@@ -11,6 +11,9 @@
     <string name="load_failed">Гласът не се зареди.</string>
     <string name="direct_test">Проба без системната услуга</string>
     <string name="direct_running">Пробата върви…</string>
+    <string name="tts_connecting">Услугата за говор още се свързва — опитайте след секунда.</string>
+    <string name="show_log">Дневник</string>
+    <string name="log_empty">Дневникът е празен.</string>
     <string name="speaking">Чета…</string>
     <string name="speak">Прочети</string>
     <string name="stop">Стоп</string>

@@ -15,6 +15,7 @@ import { aloneText } from "../../core/upstream/g2p/normalize.js";
 import { createStress } from "../../core/upstream/stress.js";
 import {
   sanitize, expandAbbrev, splitVoices, voiceName, splitBlocks, splitSentences, splitLong, unmark,
+  splitAtComma,
 } from "../../core/engine.js";
 
 let g2p = null;
@@ -67,11 +68,14 @@ function stressBlock(block, useStress) {
   }
 }
 
-function sentences(block, useStress = true) {
+// firstMax: cut the first sentence at a comma when it is longer (earlier first sound), as core/engine.js
+function sentences(block, useStress = true, firstMax = 0) {
   const s = stressBlock(block, useStress);
   if (s === null) return "[]";
   const out = [];
-  for (const sentence of splitSentences(s).flatMap((x) => splitLong(x))) {
+  const all = splitSentences(s).flatMap((x) => splitLong(x));
+  if (firstMax > 0 && all.length) all.splice(0, 1, ...splitAtComma(all[0], firstMax));
+  for (const sentence of all) {
     let ipa;
     try { ipa = g2p.textToIpa(sentence); } catch (e) { console.warn(`g2p: ${e.message}`); continue; }
     const ids = [0];
