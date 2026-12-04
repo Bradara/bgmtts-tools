@@ -22,7 +22,8 @@
     "lint:firefox": "web-ext lint --source-dir dist/firefox",
     "run:firefox": "web-ext run --source-dir dist/firefox",
     "sign:firefox": "web-ext sign --channel=unlisted --source-dir dist/firefox --artifacts-dir dist/signed",
-    "build:android": "node scripts/build_android.mjs --check"
+    "build:android": "node scripts/build_android.mjs --check",
+    "build:mac": "node scripts/build_mac.mjs --check"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

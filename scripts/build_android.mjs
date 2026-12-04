@@ -46,58 +46,7 @@ for (const f of FILES) await copyFile(join(src, f), join(out, f));
 await writeFile(join(out, "en_bg.tsv"), gunzipSync(await readFile(join(src, "en_bg.tsv.gz"))));
 console.log(`assets -> ${out}`);
 
-if (process.argv.includes("--check")) await check();
-
-/** Run the bundle in Node with onnxruntime-node as __stressRun and compare with BgmTTS.plan(). */
-async function check() {
-  const ort = await import("onnxruntime-node");
-  const { createNodeTTS } = await import("../core/node.js");
-  const tts = await createNodeTTS({ voice: false });
-  const sess = tts.stressSess;
-  const i64 = (a, dims) => new ort.Tensor("int64", BigInt64Array.from(a.flat(), BigInt), dims);
-  // the bridge is synchronous, onnxruntime-node is not: predictions are computed between two passes
-  const cache = new Map();
-  const runFeats = async (f) => {
-    const T = f.ids.length, { Nw, V } = f;
-    const r = await sess.run({
-      ids: i64(f.ids, [1, T]), att: i64(new Array(T).fill(1), [1, T]), tok_word: i64(f.tok_word, [1, T]),
-      chars: i64(f.chars, [Nw, f.L]), vpos: i64(f.vpos, [Nw, V]),
-      vmask: new ort.Tensor("bool", Uint8Array.from(f.vmask.flat()), [Nw, V]),
-      cap: new ort.Tensor("float32", Float32Array.from(f.cap), [Nw]),
-    });
-    const lg = r.logits.data, p = [];
-    for (let w = 0; w < Nw; w++) {
-      let m = -Infinity, k = 0;
-      for (let v = 0; v < V; v++) if (lg[w * V + v] > m) { m = lg[w * V + v]; k = v; }
-      let z = 0;
-      for (let v = 0; v < V; v++) z += Math.exp(lg[w * V + v] - m);
-      p.push([k, 1 / z]);
-    }
-    return JSON.stringify(p);
-  };
-  new Function(await readFile(join(out, "frontend.js"), "utf8"))();
-  const bgm = globalThis.bgm;
-  const rd = (f) => readFile(join(out, f), "utf8");
-  bgm.init({ numStress: await rd("num_stress.json"), vocab: await rd("vocab.txt"), acronyms: await rd("acronyms.json"),
-    en: await rd("en_bg.tsv"), symbols: await rd("symbols.json") });
-
-  const lines = (await readFile(join(root, "core", "test", "sentences.txt"), "utf8")).split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
-  let bad = 0;
-  for (const line of lines) {
-    const want = (await tts.plan(line, { tags: false })).map((s) => s.text);
-    const got = [];
-    for (const b of JSON.parse(bgm.blocks(line, "woman", false))) {
-      // pass 1 collects the features the block asks for, the real model answers them, pass 2 uses the answers
-      const pending = [];
-      globalThis.__stressRun = (json) => { pending.push(json); return JSON.stringify(Array(JSON.parse(json).Nw).fill([0, 0])); };
-      bgm.sentences(b.text, true);
-      for (const j of pending) cache.set(j, await runFeats(JSON.parse(j)));
-      globalThis.__stressRun = (json) => cache.get(json) ?? (() => { throw new Error("no prediction"); })();
-      got.push(...JSON.parse(bgm.sentences(b.text, true)).map((s) => s.text));
-    }
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) { bad++; console.log(`DIFF ${line}\n  want ${JSON.stringify(want)}\n  got  ${JSON.stringify(got)}`); }
-  }
-  console.log(`frontend check: ${lines.length - bad}/${lines.length} same as core/engine.js`);
-  if (bad) process.exit(1);
+if (process.argv.includes("--check")) {
+  const { checkFrontend } = await import("./frontend_check.mjs");
+  if (!(await checkFrontend(out))) process.exit(1);
 }

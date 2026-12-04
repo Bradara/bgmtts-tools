@@ -14,7 +14,7 @@
 3. **Windows SAPI 5 глас** — инсталатор, който добавя „BGMTTS Симона“ (жена) и „BGMTTS Симеон“ (мъж) към системните гласове.
    След това ги виждат NVDA, Balabolka, Word, Firefox (Web Speech API) и всяка програма, която ползва SAPI.
    Chrome и Edge показват само OneCore гласовете на Windows, не SAPI 5 — там гласът идва от разширението.
-4. **macOS глас** (следващ етап) — Speech Synthesis Provider разширение (`AVSpeechSynthesisProviderAudioUnit`,
+4. **macOS глас** (прототип, [macos/README.md](macos/README.md)) — Speech Synthesis Provider разширение (`AVSpeechSynthesisProviderAudioUnit`,
    macOS 13+), което добавя гласовете в System Settings → Accessibility → Spoken Content.
 5. **Android глас** (прототип) — приложение със системна услуга за синтез на говор (`TextToSpeechService`).
    Избира се в Настройки → Достъпност → Синтезиран говор и се ползва от TalkBack, четци на книги, Chrome и др.
@@ -70,7 +70,7 @@ Windows гласът ползва Python версията.
  │   COM: ISpTTSEngine + ISpObjectWithToken     │        └──────────────────────────────────────────────┘
  │   x64 и x86, регистрирани гласове в          │
  │   HKLM\SOFTWARE\Microsoft\Speech\Voices      │        macos/ — AVSpeechSynthesisProviderAudioUnit
- └─────────────────────────────────────────────┘                  (следващ етап)
+ └─────────────────────────────────────────────┘                  (прототип)    
 ```
 
 **Защо SAPI DLL + отделен процес?** SAPI зарежда двигателя в процеса на всяка програма, която говори
