@@ -16,6 +16,8 @@
    Chrome и Edge показват само OneCore гласовете на Windows, не SAPI 5 — там гласът идва от разширението.
 4. **macOS глас** (следващ етап) — Speech Synthesis Provider разширение (`AVSpeechSynthesisProviderAudioUnit`,
    macOS 13+), което добавя гласовете в System Settings → Accessibility → Spoken Content.
+5. **Android глас** (прототип) — приложение със системна услуга за синтез на говор (`TextToSpeechService`).
+   Избира се в Настройки → Достъпност → Синтезиран говор и се ползва от TalkBack, четци на книги, Chrome и др.
 
 Всичко работи **локално и офлайн** — текстът не се изпраща към сървър.
 
@@ -109,6 +111,12 @@ windows/
   installer/                  bgmtts.iss (Inno Setup 6), build.ps1
   tools/                      register-dev.ps1 (тест без админ), try-voice.ps1, bgmtts-settings.ps1 (речник)
   build-all.ps1               всичко за Windows → dist/bgmtts-setup-<v>.exe
+android/                      Android глас (прототип, Gradle проект)
+  js/frontend.js              синхронна обвивка на ядрото за QuickJS (ударенията се смятат в Kotlin)
+  app/.../Engine.kt           ONNX модели (onnxruntime-android), frames/pauseFit/WSOLA като в engine.js
+  app/.../BgmTtsService.kt    TextToSpeechService: гласове Симона/Симеон, bul-BGR, скорост, стоп
+  app/.../MainActivity.kt     тестов екран (и екран за настройки на двигателя)
+scripts/build_android.mjs     frontend.js → assets (esbuild) + моделите; --check сравнява с core/engine.js
 macos/                        (етап 4)
 third_party/, build/          изтеглени и генерирани файлове, не се пазят в git
 ```
@@ -269,12 +277,45 @@ powershell -File windows\tools\register-dev.ps1 -Remove            # задъл�
 След инсталиране: `powershell -File "C:\Program Files\BGMTTS\tools\try-voice.ps1"` показва дали 64- и 32-битовите
 програми виждат гласовете и ги пуска.
 
+## Android глас (прототип)
+
+Текстът (нормализация, ударения, G2P) се обработва от **същия JS код** като в разширенията, изпълнен в
+[QuickJS](https://github.com/HarlonWang/quickjs-wrapper) вътре в услугата. Трите ONNX модела работят в
+`onnxruntime-android`. Моделът за ударения се вика от JS синхронно през `__stressRun` и се изпълнява в Kotlin.
+Сигналната обработка (`frames`, `pauseFit`, WSOLA) е пренесена на Kotlin.
+
+```powershell
+npm run assets                                     # build/assets/
+npm run build:android                              # android/app/src/main/assets/ + сравнение с ядрото
+cd android; .\gradlew assembleRelease              # app/build/outputs/apk/release/app-<abi>-release.apk
+adb install -r app\build\outputs\apk\release\app-arm64-v8a-release.apk
+```
+
+APK-то е отделно за всяка архитектура (~47 MB за arm64, от които ~30 MB са модели). Минимална версия: Android 8.0.
+
+**Подписване.** Release APK-то се подписва с ключа, посочен в `~/.gradle/gradle.properties` (извън репото):
+
+```properties
+BGMTTS_STORE_FILE=C:/Users/<потребител>/.android/bgmtts-release.jks
+BGMTTS_STORE_PASSWORD=...
+BGMTTS_KEY_ALIAS=bgmtts
+BGMTTS_KEY_PASSWORD=...
+```
+
+Без тези свойства се ползва debug ключът. Такова APK се инсталира, но не може да обнови подписаното (и обратно).
+Обновления на инсталирано приложение изискват **същия** ключ, затова keystore-ът трябва да се пази.
+
+**Диагностика.** Някои телефони (напр. Honor) не показват логовете на приложенията. Двигателят пише и във
+`files/diag.log`. При debug версия файлът се чете с `adb shell run-as io.github.bradara.bgmtts cat files/diag.log`.
+Проба без системната услуга: `adb shell am start -n io.github.bradara.bgmtts/.MainActivity --ez selftest true`.
+
 ## Изисквания за разработка
 
 - Python 3.9+ (тествано с 3.14), Node.js 20+ (тествано с 22)
 - Windows: Visual Studio 2022/2026 с C++ (MSVC), Windows SDK (`sapi.h`), CMake, [Inno Setup 6](https://jrsoftware.org/isinfo.php)
 - Firefox: [`web-ext`](https://github.com/mozilla/web-ext) за тестване и пакетиране
 - macOS етап: Xcode 15+, macOS 13+
+- Android: JDK 17, Android SDK (platform 36); Gradle се изтегля от `android/gradlew`
 
 ## Лиценз и благодарности
 

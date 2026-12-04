@@ -21,9 +21,11 @@
     "shot": "node scripts/popup_shot.mjs",
     "lint:firefox": "web-ext lint --source-dir dist/firefox",
     "run:firefox": "web-ext run --source-dir dist/firefox",
-    "sign:firefox": "web-ext sign --channel=unlisted --source-dir dist/firefox --artifacts-dir dist/signed"
+    "sign:firefox": "web-ext sign --channel=unlisted --source-dir dist/firefox --artifacts-dir dist/signed",
+    "build:android": "node scripts/build_android.mjs --check"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "onnxruntime-node": "1.31.1",
     "onnxruntime-web": "1.31.1",
     "puppeteer-core": "25.19.0",

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BGMTTS</string>
+    <string name="loading">Зареждам гласа…</string>
+    <string name="ready">Гласът е готов.</string>
+    <string name="is_default">BGMTTS е двигателят по подразбиране.</string>
+    <string name="not_default">За да го ползват TalkBack и другите приложения, изберете BGMTTS в „Синтезиран говор“.</string>
+    <string name="tts_failed">Услугата за синтез не стартира.</string>
+    <string name="speak_failed">Грешка при четене (код %d).</string>
+    <string name="loading_s">Зареждам гласа… %.1f s</string>
+    <string name="load_failed">Гласът не се зареди.</string>
+    <string name="direct_test">Проба без системната услуга</string>
+    <string name="direct_running">Пробата върви…</string>
+    <string name="speaking">Чета…</string>
+    <string name="speak">Прочети</string>
+    <string name="stop">Стоп</string>
+    <string name="tts_settings">Настройки за синтезиран говор</string>
+    <string name="voice_simona">Симона</string>
+    <string name="voice_simeon">Симеон</string>
+    <string name="speed">Скорост: %.2f</string>
+    <string name="sample_short">Здравейте! Това е българският глас BGMTTS.</string>
+    <string name="sample_text">Здравейте! Аз съм BGMTTS — български глас, който работи изцяло на телефона, без интернет. Днес е 2 декември 2026 г., а температурата е 5 °C.</string>
+    <string name="about">Гласът е bgmtts от monydochev (MIT, huggingface.co/monydochev/bgmtts). Приложението е неофициално; текстът не напуска устройството.</string>
+</resources>
