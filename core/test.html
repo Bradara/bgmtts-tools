@@ -17,7 +17,7 @@
 <p id="status">Зареждам…</p>
 <textarea id="text">[жена] Добър ден! Днес е 28 ноември 2026 г. [мъж] Това е тест на JavaScript ядрото, което ще ползват разширенията за Chrome и Firefox.</textarea>
 <div class="row">
-  <label>Глас <select id="voice"><option value="woman">Жена</option><option value="man">Мъж</option></select></label>
+  <label>Глас <select id="voice"><option value="woman">Жена</option><option value="man">Мъж</option><option value="woman2">Жена 2</option><option value="man2">Мъж 2</option></select></label>
   <label>Скорост <input id="speed" type="range" min="0.6" max="1.6" step="0.05" value="1"> <span id="speedv">1.00</span></label>
   <button id="speak" disabled>Говори</button>
   <button id="pause" disabled>Пауза</button>
@@ -46,7 +46,7 @@ $("speak").onclick = () => {
     ...opts(),
     onSentence: (i, s) => {
       const p = document.createElement("p");
-      p.textContent = `${s.voice === "man" ? "♂" : "♀"} ${s.text}`;
+      p.textContent = `${s.voice.startsWith("man") ? "♂" : "♀"} ${s.text}`;
       $("out").append(p);
       [...$("out").children].forEach((el, k) => el.classList.toggle("now", k === i));
       if (i === 0) $("status").textContent = `Първи звук след ${((performance.now() - t0) / 1000).toFixed(2)} s`;

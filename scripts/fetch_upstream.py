@@ -6,6 +6,8 @@
 Sources (MIT, author: monydochev):
     model: https://huggingface.co/monydochev/bgmtts
     demo:  https://huggingface.co/spaces/monydochev/bgmtts-demo
+    model: https://huggingface.co/monydochev/bgmtts2
+    demo:  https://huggingface.co/spaces/monydochev/bgmtts2-demo
 """
 import argparse
 import hashlib
@@ -19,6 +21,8 @@ DEST = ROOT / "third_party"
 REPOS = {
     "bgmtts-model": ("models", "monydochev/bgmtts"),
     "bgmtts-demo": ("spaces", "monydochev/bgmtts-demo"),
+    "bgmtts2-model": ("models", "monydochev/bgmtts2"),
+    "bgmtts2-demo": ("spaces", "monydochev/bgmtts2-demo"),
 }
 BIG = ("stress_base", "stress_large", "stress/base.", "stress/large.")
 

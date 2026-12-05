@@ -1,7 +1,7 @@
 {
   "name": "bgmtts-tools",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Bulgarian TTS (bgmtts) for browsers and operating systems",
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
     "fetch": "python -I scripts/fetch_upstream.py",
     "assets": "python -I scripts/build_assets.py",
     "test": "node --test core/test/*.test.js",
-    "compare": ".venv\\Scripts\\python -I scripts/compare_frontends.py --audio",
+    "compare": ".venv2\\Scripts\\python -I scripts/compare_frontends.py --audio",
     "serve": "node scripts/serve.mjs build/web 8765",
     "check:chrome": "node scripts/browser_check.mjs",
     "check:firefox": "node scripts/browser_check.mjs --firefox",

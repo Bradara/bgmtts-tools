@@ -26,7 +26,7 @@
 | Свойство | Стойност |
 | --- | --- |
 | Автор | [monydochev](https://huggingface.co/monydochev) — модел: [monydochev/bgmtts](https://huggingface.co/monydochev/bgmtts), демо: [monydochev/bgmtts-demo](https://huggingface.co/spaces/monydochev/bgmtts-demo) |
-| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; в текста `[жена]`/`[симона]` и `[мъж]`/`[симеон]` сменят гласа |
+| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]` (и имената) сменят гласа. Браузърните разширения и JS ядрото са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)); Windows, Android и macOS още са на bgmtts |
 | Изход | float32, 24 kHz, моно |
 | Скорост | ~25–30× по-бързо от реално време на лаптоп CPU |
 | Файлове | `text.int8.onnx` (2 MB) + `decoder.int8.onnx` (9.8 MB) + модел за ударения `small` (18 MB) + данни за G2P (~1 MB) |
@@ -164,7 +164,7 @@ tts.speak("[жена] Добър ден! [мъж] Здравейте.", { speed:
 | Контекстно меню | „Прочети с BGMTTS“, „Прочети страницата“, „Спри“ | същото |
 | Клавиши | Alt+Shift+R избрано · Alt+Shift+P страница · Alt+Shift+Space пауза · Alt+Shift+S стоп | същото |
 | Popup | избор на речник (малък / среден / голям) със сваляне и прогрес, четеният текст по изречения (клик = чете оттам, ◀ ▶ = предишно/следващо, Ctrl+V = нов текст), текущо изречение, глас, скорост, сила, размер на шрифта, пауза/стоп | същото |
-| Системен глас на браузъра | **да** — „BGMTTS Симона“ и „BGMTTS Симеон“ (`chrome.ttsEngine`) в `chrome.tts` и в `speechSynthesis` на всяка страница | няма такова API във Firefox |
+| Системен глас на браузъра | **да** — „BGMTTS Симона“, „BGMTTS Симеон“, „BGMTTS Симона 2“ и „BGMTTS Симеон 2“ (`chrome.ttsEngine`) в `chrome.tts` и в `speechSynthesis` на всяка страница | няма такова API във Firefox |
 | Синтез | offscreen document, 1 worker × 4 WASM нишки | background page, 3 worker-а × 1 нишка |
 | Първи звук / скорост | ~1,4 s / ~5× реално време | ~2,8 s / ~1,3× на изречение, ~3× при дълъг текст |
 

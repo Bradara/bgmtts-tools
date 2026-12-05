@@ -13,16 +13,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TP = ROOT / "third_party"
-MODEL = TP / "bgmtts-model"
-DEMO = TP / "bgmtts-demo"
+MODEL = TP / "bgmtts2-model"
+DEMO = TP / "bgmtts2-demo"
+Q = DEMO / "models/bgmtts2q"  # int8 voice model (only in the demo Space)
 BUILD = ROOT / "build"
 
 # logical name (see core/engine.js ASSET_FILES) -> source
 ASSETS = {
-    "text.int8.onnx": MODEL / "text.int8.onnx",
-    "decoder.int8.onnx": MODEL / "decoder.int8.onnx",
+    "text.int8.onnx": Q / "text.int8.onnx",
+    "decoder.int8.onnx": Q / "decoder.int8.onnx",
     "stress_small.onnx": MODEL / "stress_small.onnx",
-    "voices.json": DEMO / "models/mv5000/voices.json",
+    "voices.json": Q / "voices.json",
     "symbols.json": DEMO / "models/symbols.json",
     "vocab.txt": DEMO / "stress/vocab.txt",
     "num_stress.json": DEMO / "g2p/num_stress.json",
@@ -57,8 +58,8 @@ def sync_js():
     (out / "SOURCE.md").write_text(
         "# Upstream JS (unchanged)\n\n"
         "Copied from the Hugging Face Space "
-        f"[{manifest['bgmtts-demo']['repo']}](https://huggingface.co/spaces/{manifest['bgmtts-demo']['repo']}), "
-        f"commit `{manifest['bgmtts-demo']['sha']}`, by **monydochev**.\n\n"
+        f"[{manifest['bgmtts2-demo']['repo']}](https://huggingface.co/spaces/{manifest['bgmtts2-demo']['repo']}), "
+        f"commit `{manifest['bgmtts2-demo']['sha']}`, by **monydochev**.\n\n"
         "License: [MIT](https://opensource.org/license/mit), Copyright (c) 2026 Mony Dochev. Do not edit these files; "
         "refresh them with `python scripts/build_assets.py --sync-js`.\n",
         encoding="utf-8", newline="\n")

@@ -1,16 +1,18 @@
-"""Compare the JS core (core/engine.js, Node) with the upstream Python package on the same sentences.
+"""Compare the JS core (core/engine.js, Node) with the upstream Python package (bgmtts2) on the same sentences,
+both with the int8 voice model of build/assets/ (run scripts/build_assets.py first).
 
-    .venv/Scripts/python -I scripts/compare_frontends.py [core/test/sentences.txt] [--audio]
+    .venv2/Scripts/python -I scripts/compare_frontends.py [core/test/sentences.txt] [--audio]
 
 Checks: stressed text, sentence split, IPA (and with --audio the sample count per sentence). Exit 1 on any mismatch.
 """
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from bgmtts import TTS
-from bgmtts.tts import _sentences
+from bgmtts2 import TTS
+from bgmtts2.tts import _sentences
 
 ROOT = Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -19,7 +21,13 @@ src = Path(args[0]) if args else ROOT / "core/test/sentences.txt"
 
 js = json.loads(subprocess.run(["node", str(ROOT / "scripts/frontend_dump.mjs"), str(src)] + (["--audio"] if audio else []),
                                capture_output=True, check=True, encoding="utf-8").stdout)
-tts = TTS(model_dir=str(ROOT / "third_party/bgmtts-model"))
+# the Python package wants text.onnx / decoder.onnx / stress_small.onnx in one folder
+assets, mdir = ROOT / "build/assets", ROOT / "build/py-int8"
+mdir.mkdir(parents=True, exist_ok=True)
+for src_name, dst_name in [("text.int8.onnx", "text.onnx"), ("decoder.int8.onnx", "decoder.onnx"),
+                           ("stress_small.onnx", "stress_small.onnx")]:
+    shutil.copy2(assets / src_name, mdir / dst_name)
+tts = TTS(model_dir=str(mdir))
 bad = 0
 for item in js:
     py_st = tts.stress_text(item["input"])

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { expandAbbrev, sanitize, splitLong, splitVoices, splitSentences, splitBlocks, pauseFit, encodeWav, toInt16, voiceName, SAMPLE_RATE } from "../engine.js";
+import { expandAbbrev, sanitize, splitLong, splitVoices, splitSentences, splitBlocks, pauseFit, encodeWav, toInt16, voiceName, gatePauses, applyGain, SAMPLE_RATE } from "../engine.js";
 
 test("expandAbbrev", () => {
   assert.equal(expandAbbrev("около 4000 г. пр. Х. в Месопотамия"), "около 4000 години преди Христа в Месопотамия");
@@ -20,7 +20,27 @@ test("voiceName", () => {
   assert.equal(voiceName("Симеон"), "man");
   assert.equal(voiceName("симона"), "woman");
   assert.deepEqual(splitVoices("[Симеон] А. [симона] Б."), [{ voice: "man", text: "А." }, { voice: "woman", text: "Б." }]);
+  assert.equal(voiceName("Симона 2"), "woman2");
+  assert.equal(voiceName("мъж2"), "man2");
+  assert.deepEqual(splitVoices("[жена2] А. [симеон 2] Б. [man2] В. [мъж] Г."), [{ voice: "woman2", text: "А." },
+    { voice: "man2", text: "Б." }, { voice: "man2", text: "В." }, { voice: "man", text: "Г." }]);
   assert.throws(() => voiceName("robot"));
+  assert.throws(() => voiceName("жена3"));
+});
+
+test("gatePauses silences a long quiet run, applyGain keeps the peak <= 0.97", () => {
+  const w = new Float32Array(SAMPLE_RATE); // 0.5 s tone, 0.2 s hum at -50 dB, 0.3 s tone
+  for (let i = 0; i < w.length; i++) {
+    const a = i < 12000 || i >= 16800 ? 0.5 : 0.5 * 10 ** (-50 / 20);
+    w[i] = a * Math.sin(2 * Math.PI * 200 * i / SAMPLE_RATE);
+  }
+  const g = gatePauses(w);
+  let hum = 0;
+  for (let i = 13000; i < 15800; i++) hum = Math.max(hum, Math.abs(g[i]));
+  assert.equal(hum, 0);
+  assert.equal(g[6000], w[6000]);
+  const loud = applyGain(new Float32Array([0.9, -0.5]), 0);
+  assert.ok(Math.abs(loud[0] - 0.97) < 1e-6);
 });
 
 test("splitVoices", () => {
@@ -83,12 +103,12 @@ const assets = new URL("../../build/assets/text.int8.onnx", import.meta.url);
 test("synthesis with onnxruntime-node", { skip: !existsSync(assets) && "run npm run assets first" }, async () => {
   const { createNodeTTS } = await import("../node.js");
   const tts = await createNodeTTS();
-  assert.deepEqual(tts.voices, ["woman", "man"]);
+  assert.deepEqual(tts.voices, ["woman", "man", "woman2", "man2"]);
   // the stress mark is a combining grave accent (U+0300) after the vowel
   assert.equal((await tts.stressText("Здравейте, как сте?")).text, "Здравѐйте, как сте?");
   const chunks = [];
-  for await (const c of tts.synth("[жена] Здравейте, как сте днес? [мъж] Много добре, благодаря.")) chunks.push(c);
-  assert.deepEqual(chunks.map((c) => c.voice), ["woman", "man"]);
+  for await (const c of tts.synth("[жена] Здравейте, как сте днес? [мъж] Много добре, благодаря. [жена2] Радвам се да го чуя. [мъж2] И аз, приятелю.")) chunks.push(c);
+  assert.deepEqual(chunks.map((c) => c.voice), ["woman", "man", "woman2", "man2"]);
   for (const c of chunks) assert.ok(c.pcm.length > SAMPLE_RATE * 0.8, "at least 0.8 s per sentence");
   const ac = new AbortController();
   ac.abort();
