@@ -61,9 +61,16 @@ class MainActivity : Activity() {
         }
         col.addView(input)
 
-        voices = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        voices.addView(RadioButton(this).apply { id = View.generateViewId(); text = getString(R.string.voice_simona); tag = Voices.SIMONA; isChecked = true })
-        voices.addView(RadioButton(this).apply { id = View.generateViewId(); text = getString(R.string.voice_simeon); tag = Voices.SIMEON })
+        // five voices do not fit in one row on a phone: one per line
+        voices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val names = mapOf(
+            Voices.SIMONA to R.string.voice_simona, Voices.SIMEON to R.string.voice_simeon,
+            Voices.SIMONA2 to R.string.voice_simona2, Voices.SIMEON2 to R.string.voice_simeon2,
+            Voices.SIMONA3 to R.string.voice_simona3,
+        )
+        for (v in Voices.all.keys) voices.addView(RadioButton(this).apply {
+            id = View.generateViewId(); text = getString(names.getValue(v)); tag = v; isChecked = v == Voices.SIMONA
+        })
         col.addView(voices)
 
         speedLabel = TextView(this)

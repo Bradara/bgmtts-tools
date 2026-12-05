@@ -64,14 +64,20 @@ object EngineHolder {
     val isReady: Boolean @Synchronized get() = future?.let { it.isDone && !it.isCancelled } == true
 }
 
-/** Voices offered to Android: "BGMTTS Симона" (woman) and "BGMTTS Симеон" (man). */
+/** Voices offered to Android (bgmtts2): Симона, Симеон, Симона 2, Симеон 2, Симона 3. */
 object Voices {
     const val SIMONA = "bg-BG-x-simona-local"
     const val SIMEON = "bg-BG-x-simeon-local"
+    const val SIMONA2 = "bg-BG-x-simona2-local"
+    const val SIMEON2 = "bg-BG-x-simeon2-local"
+    const val SIMONA3 = "bg-BG-x-simona3-local"
     val locale: Locale = Locale.forLanguageTag("bg-BG")
 
-    /** Android voice name -> engine voice ("woman" / "man"). */
-    fun engineVoice(name: String?) = if (name == SIMEON) "man" else "woman"
+    /** Android voice name -> engine voice (voices.json); the order is the one shown on the test screen. */
+    val all = linkedMapOf(SIMONA to "woman", SIMEON to "man", SIMONA2 to "woman2", SIMEON2 to "man2", SIMONA3 to "woman3")
+
+    /** Android voice name -> engine voice; unknown -> "woman". */
+    fun engineVoice(name: String?) = all[name] ?: "woman"
 }
 
 class BgmTtsService : TextToSpeechService() {
@@ -100,12 +106,12 @@ class BgmTtsService : TextToSpeechService() {
     override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int =
         onIsLanguageAvailable(lang, country, variant)
 
-    override fun onGetVoices(): List<Voice> = listOf(Voices.SIMONA, Voices.SIMEON).map {
+    override fun onGetVoices(): List<Voice> = Voices.all.keys.map {
         Voice(it, Voices.locale, Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
     }
 
     override fun onIsValidVoiceName(voiceName: String?): Int =
-        if (voiceName == Voices.SIMONA || voiceName == Voices.SIMEON) TextToSpeech.SUCCESS else TextToSpeech.ERROR
+        if (voiceName in Voices.all) TextToSpeech.SUCCESS else TextToSpeech.ERROR
 
     override fun onLoadVoice(voiceName: String?): Int = onIsValidVoiceName(voiceName)
 

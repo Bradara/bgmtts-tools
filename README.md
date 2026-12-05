@@ -26,7 +26,7 @@
 | Свойство | Стойност |
 | --- | --- |
 | Автор | [monydochev](https://huggingface.co/monydochev) — модел: [monydochev/bgmtts](https://huggingface.co/monydochev/bgmtts), демо: [monydochev/bgmtts-demo](https://huggingface.co/spaces/monydochev/bgmtts-demo) |
-| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; Симона 3: `woman3` / `жена3` / `симона3` (bgmtts2 0.4.0); в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]`, `[жена3]` (и имената) сменят гласа. Браузърните разширения, JS ядрото, Windows и macOS са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)); Android още е на bgmtts |
+| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; Симона 3: `woman3` / `жена3` / `симона3` (bgmtts2 0.4.0); в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]`, `[жена3]` (и имената) сменят гласа. Всички платформи са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)) |
 | Изход | float32, 24 kHz, моно |
 | Скорост | ~25–30× по-бързо от реално време на лаптоп CPU |
 | Файлове | `text.fp16.onnx` (3.9 MB) + `decoder.mix.onnx` (10.9 MB) + модел за ударения `small` (18 MB) + данни за G2P (~1 MB) |
@@ -282,16 +282,17 @@ powershell -File windows\tools\register-dev.ps1 -Remove            # задъл�
 Текстът (нормализация, ударения, G2P) се обработва от **същия JS код** като в разширенията, изпълнен в
 [QuickJS](https://github.com/HarlonWang/quickjs-wrapper) вътре в услугата. Трите ONNX модела работят в
 `onnxruntime-android`. Моделът за ударения се вика от JS синхронно през `__stressRun` и се изпълнява в Kotlin.
-Сигналната обработка (`frames`, `pauseFit`, WSOLA) е пренесена на Kotlin.
+Сигналната обработка (`frames`, de-esser, сила по глас, `pauseFit`, WSOLA) е пренесена на Kotlin; `Dsp.kt` се
+проверява срещу `core/engine.js` с `.\gradlew testDebugUnitTest`. Гласовете са петте на bgmtts2 (`bg-BG-x-simona-local`, …`simona3-local`).
 
 ```powershell
 npm run assets                                     # build/assets/
 npm run build:android                              # android/app/src/main/assets/ + сравнение с ядрото
-cd android; .\gradlew assembleRelease              # app/build/outputs/apk/release/app-<abi>-release.apk
+cd android; .\gradlew testDebugUnitTest assembleRelease             # app/build/outputs/apk/release/app-<abi>-release.apk
 adb install -r app\build\outputs\apk\release\app-arm64-v8a-release.apk
 ```
 
-APK-то е отделно за всяка архитектура (~47 MB за arm64, от които ~30 MB са модели). Минимална версия: Android 8.0.
+APK-то е отделно за всяка архитектура (~51 MB за arm64, от които ~35 MB са модели). Минимална версия: Android 8.0.
 
 **Подписване.** Release APK-то се подписва с ключа, посочен в `~/.gradle/gradle.properties` (извън репото):
 

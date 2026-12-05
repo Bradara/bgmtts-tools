@@ -22,8 +22,8 @@ import kotlin.math.sqrt
 
 /**
  * bgmtts on Android: the text frontend (normalization, stress, G2P) runs as JavaScript in QuickJS ([Frontend]),
- * the three ONNX models run in onnxruntime-android. The signal code below is ported from core/engine.js
- * (frames, pauseFit, wsola) and must stay in step with it.
+ * the three ONNX models run in onnxruntime-android (bgmtts2: text.fp16 + decoder.mix). The signal code below and in
+ * [Dsp] is ported from core/engine.js (frames, deEss, applyGain, pauseFit, wsola) and must stay in step with it.
  */
 class Engine private constructor(
     private val env: OrtEnvironment,
@@ -84,9 +84,10 @@ class Engine private constructor(
                         )
                         decSess.run(inputs).use { r2 ->
                             val wb = (r2.get("wav").get() as OnnxTensor).floatBuffer
-                            val w = FloatArray(max(0, wb.remaining() - 50))
-                            wb.get(w)
-                            return pauseFit(w, s.text, speed)
+                            val raw = FloatArray(wb.remaining()).also { wb.get(it) }
+                            // as core/engine.js: de-esser, gain per voice, the decoder's last 50 samples dropped
+                            val w = Dsp.applyGain(Dsp.deEss(raw), vi.toInt())
+                            return pauseFit(w.copyOf(max(0, w.size - 50)), s.text, speed)
                         }
                     }
                 }

@@ -20,8 +20,11 @@
     <string name="tts_settings">Настройки за синтезиран говор</string>
     <string name="voice_simona">Симона</string>
     <string name="voice_simeon">Симеон</string>
+    <string name="voice_simona2">Симона 2</string>
+    <string name="voice_simeon2">Симеон 2</string>
+    <string name="voice_simona3">Симона 3</string>
     <string name="speed">Скорост: %.2f</string>
     <string name="sample_short">Здравейте! Това е българският глас BGMTTS.</string>
     <string name="sample_text">Здравейте! Аз съм BGMTTS — български глас, който работи изцяло на телефона, без интернет. Днес е 2 декември 2026 г., а температурата е 5 °C.</string>
-    <string name="about">Гласът е bgmtts от monydochev (MIT, huggingface.co/monydochev/bgmtts). Приложението е неофициално; текстът не напуска устройството.</string>
+    <string name="about">Гласът е bgmtts2 0.4.0 от monydochev (MIT, huggingface.co/monydochev/bgmtts2). Приложението е неофициално; текстът не напуска устройството.</string>
 </resources>
