@@ -3,11 +3,11 @@
     build/win/root/
       x64/bgmtts_sapi.dll, x86/bgmtts_sapi.dll        (windows/sapi-engine/build.ps1)
       host/bgmtts_host.py
-      host/models/  text.int8.onnx decoder.int8.onnx decoder_prosody/gen.int8.onnx stress_small.onnx LICENSE
-      host/python/  Python embeddable package + Lib/site-packages (bgmtts, onnxruntime, numpy)
+      host/models/  text.onnx decoder.onnx decoder_prosody/gen.onnx stress_small.onnx LICENSE (bgmtts2, float32)
+      host/python/  Python embeddable package + Lib/site-packages (bgmtts2, onnxruntime, numpy)
       LICENSE
 
-    python scripts/build_assets.py && powershell -File windows/sapi-engine/build.ps1
+    python scripts/fetch_upstream.py && powershell -File windows/sapi-engine/build.ps1
     .venv\\Scripts\\python -I windows/host/build_host.py [--check]
 
 --check runs the packaged host once (embedded Python) and synthesizes a sentence through the pipe.
@@ -33,10 +33,10 @@ PY_URL = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-em
 PY_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
 
 WHEELS = ["onnxruntime==1.32.0", "numpy==2.5.5"]
-BGMTTS_WHEEL = ROOT / "third_party" / "bgmtts-model" / "bgmtts-0.3.0-py3-none-any.whl"
-MODELS = ["text.int8.onnx", "decoder.int8.onnx", "stress_small.onnx", "LICENSE"]
-# the split decoder for streaming (only the host uses it; not in build/assets, which goes into the extensions)
-HOST_MODELS = ["decoder_prosody.int8.onnx", "decoder_gen.int8.onnx"]
+MODEL_DIR = ROOT / "third_party" / "bgmtts2-model"
+BGMTTS_WHEEL = MODEL_DIR / "bgmtts2-0.2.1-py3-none-any.whl"
+# the float32 voice model (the extensions use int8 for size); the split decoder is for streaming
+MODELS = ["text.onnx", "decoder.onnx", "decoder_prosody.onnx", "decoder_gen.onnx", "stress_small.onnx", "LICENSE"]
 
 
 def sha256(p: Path) -> str:
@@ -99,9 +99,7 @@ def main():
     shutil.copy2(ROOT / "windows/host/bgmtts_host.py", host / "bgmtts_host.py")
     (host / "models").mkdir()
     for m in MODELS:
-        shutil.copy2(ROOT / "build/assets" / m, host / "models" / m)
-    for m in HOST_MODELS:
-        shutil.copy2(ROOT / "third_party/bgmtts-model" / m, host / "models" / m)
+        shutil.copy2(MODEL_DIR / m, host / "models" / m)
     for d in ("x64", "x86"):
         (OUT / d).mkdir()
         shutil.copy2(ROOT / "build/win/sapi" / d / "bgmtts_sapi.dll", OUT / d / "bgmtts_sapi.dll")
@@ -111,7 +109,7 @@ def main():
 
     if args.check:
         # import test with the embedded interpreter (no site, no user packages)
-        code = ("import bgmtts, onnxruntime, numpy, multiprocessing.connection, sys; "
+        code = ("import bgmtts2, onnxruntime, numpy, multiprocessing.connection, sys; "
                 "print('embedded', sys.version.split()[0], 'onnxruntime', onnxruntime.__version__, 'numpy', numpy.__version__)")
         subprocess.run([str(py / "python.exe"), "-c", code], check=True)
         # full round trip: the test client starts the packaged host, on a pipe of its own so that an installed,

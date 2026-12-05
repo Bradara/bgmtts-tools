@@ -1,4 +1,4 @@
-// bgmtts_sapi.dll — SAPI 5 text-to-speech engine for the BGMTTS voices ("BGMTTS Симона", "BGMTTS Симеон").
+// bgmtts_sapi.dll — SAPI 5 text-to-speech engine for the BGMTTS voices ("BGMTTS Симона", "BGMTTS Симеон", "… 2").
 //
 // The DLL is thin on purpose: SAPI loads it into every program that speaks (Narrator, NVDA, Word, 32- and 64-bit
 // programs), so it does not carry the models. It sends the text to bgmtts-host (Python + onnxruntime, one process
@@ -7,7 +7,7 @@
 //
 // Voice token values (HKLM\SOFTWARE\Microsoft\Speech\Voices\Tokens\BGMTTS_bgBG_*):
 //   CLSID               {F9FEAB77-A8AB-4585-82BB-9239C11AFEDE}
-//   BgmttsVoice         "woman" | "man"
+//   BgmttsVoice         "woman" | "man" | "woman2" | "man2"
 //   BgmttsRoot          install folder (host in <root>\host\)
 //   BgmttsHostCommand   optional full command line that starts the host (development)
 //

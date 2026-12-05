@@ -1,4 +1,5 @@
-﻿; BGMTTS — Windows installer: adds the SAPI 5 voices "BGMTTS Симона" and "BGMTTS Симеон".
+﻿; BGMTTS — Windows installer: adds the SAPI 5 voices "BGMTTS Симона", "BGMTTS Симеон",
+; "BGMTTS Симона 2" and "BGMTTS Симеон 2" (bgmtts2).
 ; Build: powershell -File windows\installer\build.ps1   (needs build\win\root from windows\host\build_host.py)
 
 #ifndef AppVersion
@@ -96,8 +97,12 @@ Root: HKLM32; Subkey: "Software\Classes\CLSID\{#Clsid}\InprocServer32"; ValueTyp
 ; voice tokens: the 64-bit and the 32-bit SAPI read different views of HKLM\SOFTWARE
 #emit Voice("HKLM64", "BGMTTS_bgBG_Woman", "BGMTTS Симона", "woman", "Female")
 #emit Voice("HKLM64", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
+#emit Voice("HKLM64", "BGMTTS_bgBG_Woman2", "BGMTTS Симона 2", "woman2", "Female")
+#emit Voice("HKLM64", "BGMTTS_bgBG_Man2", "BGMTTS Симеон 2", "man2", "Male")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Woman", "BGMTTS Симона", "woman", "Female")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
+#emit Voice("HKLM32", "BGMTTS_bgBG_Woman2", "BGMTTS Симона 2", "woman2", "Female")
+#emit Voice("HKLM32", "BGMTTS_bgBG_Man2", "BGMTTS Симеон 2", "man2", "Male")
 
 ; the stress model choice of the user who uninstalls (bgmtts-settings.ps1 creates it)
 Root: HKCU; Subkey: "Software\BGMTTS"; Flags: uninsdeletekey dontcreatekey

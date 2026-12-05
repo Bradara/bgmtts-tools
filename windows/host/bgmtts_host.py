@@ -5,7 +5,7 @@
 One host per Windows session: \\\\.\\pipe\\bgmtts-v1-s<session id>. The pipe is message-mode, one request per
 connection (multiprocessing.connection framing = raw messages, no auth handshake):
 
-    client -> host   JSON  {"op":"speak", "text":..., "voice":"woman"|"man", "speed":1.0, "tags":false}
+    client -> host   JSON  {"op":"speak", "text":..., "voice":"woman"|"man"|"woman2"|"man2", "speed":1.0, "tags":false}
                            {"op":"ping"} | {"op":"quit"}
     host -> client   b"S" + UTF-8 sentence text      (before its audio; informational)
                      b"A" + PCM int16 LE, 24 kHz mono (one sentence, trimmed + end pause)
@@ -14,7 +14,7 @@ connection (multiprocessing.connection framing = raw messages, no auth handshake
                      b"P" + JSON                     (reply to ping)
 
 To stop speaking the client simply closes the pipe; the host notices on its next write.
-Derived from bgmtts by monydochev (MIT).
+Derived from bgmtts2 by monydochev (MIT).
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
 
 PROTOCOL = 1
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SR = 24000
 log = logging.getLogger("bgmtts-host")
 
@@ -313,8 +313,8 @@ def stress_file(name: str, model_dir: Path) -> tuple[str, Path]:
 
 
 # ---------------------------------------------------------------- synthesis
-STRETCH_ABOVE = 1.2  # as bgmtts TTS.synth(stretch_above=1.2) and core/engine.js
-SPLIT_DECODER = ("decoder_prosody.int8.onnx", "decoder_gen.int8.onnx")  # bgmtts streaming (bgmtts/stream.py)
+STRETCH_ABOVE = 1.2  # as bgmtts2 TTS.synth(stretch_above=1.2) and core/engine.js
+SPLIT_DECODER = ("decoder_prosody.onnx", "decoder_gen.onnx")  # bgmtts2 streaming (bgmtts2/stream.py)
 
 
 def stream_enabled() -> bool:
@@ -322,9 +322,9 @@ def stream_enabled() -> bool:
     return os.environ.get("BGMTTS_STREAM", "1").strip() not in ("0", "false", "no", "off")
 class Synth:
     def __init__(self, model_dir: Path, threads: int):
-        from bgmtts import TTS
-        from bgmtts import tts as tts_mod
-        from bgmtts.frontend.normalize import alone_text
+        from bgmtts2 import TTS
+        from bgmtts2 import tts as tts_mod
+        from bgmtts2.frontend.normalize import alone_text
 
         import onnxruntime as ort
 
@@ -340,8 +340,10 @@ class Synth:
         so.enable_cpu_mem_arena = False  # ~115 MB less resident memory for ~10% speed
         prov = ["CPUExecutionProvider"]
         self.tts = TTS(model_dir=str(model_dir), stress=None)  # loads the frontend data; sessions replaced below
-        self.tts._text = ort.InferenceSession(str(model_dir / "text.int8.onnx"), so, providers=prov)
-        self.tts._dec = ort.InferenceSession(str(model_dir / "decoder.int8.onnx"), so, providers=prov)
+        # the full (float32) voice model: the split decoder for streaming exists only in float32, and on a desktop CPU
+        # it is as fast as int8 (the extensions use the int8 model for size)
+        self.tts._text = ort.InferenceSession(str(model_dir / "text.onnx"), so, providers=prov)
+        self.tts._dec = ort.InferenceSession(str(model_dir / "decoder.onnx"), so, providers=prov)
         self.ort, self.so, self.prov, self.model_dir = ort, so, prov, model_dir
         self.stress_wanted = wanted_stress()
         self.stress_name, path = stress_file(self.stress_wanted, model_dir)
@@ -352,7 +354,7 @@ class Synth:
         # first audio of a sentence is ready after ~50 ms instead of after the whole sentence (0.1-0.5 s and more).
         self.parts = None
         if stream_enabled() and all((model_dir / f).is_file() for f in SPLIT_DECODER):
-            from bgmtts.stream import _Parts, stream_sentence
+            from bgmtts2.stream import _Parts, stream_sentence
             self.parts = _Parts(model_dir, so)
             self.stream_sentence = stream_sentence
         self.lock = threading.Lock()
@@ -416,7 +418,7 @@ class Synth:
 
     def pcm(self, sentence: str, vi: int, speed: float) -> bytes:
         """One sentence -> 16-bit PCM. Above 1.2 it is made at 1.0 and time-stretched with the pitch kept (WSOLA), as
-        bgmtts does: clear at the 2-3x speeds of screen readers. word_gap 1 = at most 25 ms between words."""
+        bgmtts2 does: clear at the 2-3x speeds of screen readers. word_gap 1 = at most 25 ms between words."""
         stretch = speed > STRETCH_ABOVE
         with self.lock:
             w = self.tts._sentence(sentence, 1.0 if stretch else speed, vi, 1, None)
@@ -451,7 +453,7 @@ class Synth:
 
 
 class WsolaStream:
-    """bgmtts.tts.wsola() on audio that arrives in pieces: push() returns the output that is final so far, end() the
+    """bgmtts2.tts.wsola() on audio that arrives in pieces: push() returns the output that is final so far, end() the
     rest. The result is identical to wsola(whole audio, rate): window k is computed as soon as all the input it can
     look at (its +-tol search range and the continuation of the previous window) has arrived; the zero padding of the
     original is appended at end()."""
@@ -600,8 +602,8 @@ class Server:
 
 def default_models() -> Path:
     here = Path(__file__).resolve().parent
-    for p in (here / "models", here.parents[1] / "build" / "assets"):
-        if (p / "decoder.int8.onnx").exists():
+    for p in (here / "models", here.parents[1] / "third_party" / "bgmtts2-model"):
+        if (p / "decoder.onnx").exists():
             return p
     return here / "models"
 
