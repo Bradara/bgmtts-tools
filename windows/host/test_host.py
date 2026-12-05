@@ -105,7 +105,7 @@ def main():
         check(len(ss) == 2 and not any("[" in s for s in ss), f"tags=True switches voices: {ss}")
         _, ss, errs, _, _ = speak("[мъж2] Добър ден. [жена2] Здравейте.", tags=True)
         check(len(ss) == 2 and not errs, f"tags=True with the bgmtts2 voices [мъж2] / [жена2]: {ss}")
-        for v in ("woman2", "man2"):
+        for v in ("woman2", "man2", "woman3"):
             pcm2, _, errs, _, _ = speak("Проверка на новия глас.", voice=v)
             check(len(pcm2) > host.SR and not errs, f"voice {v}: {len(pcm2) / 2 / host.SR:.2f} s audio {errs}")
 

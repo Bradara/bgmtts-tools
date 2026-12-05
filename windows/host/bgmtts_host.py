@@ -5,7 +5,7 @@
 One host per Windows session: \\\\.\\pipe\\bgmtts-v1-s<session id>. The pipe is message-mode, one request per
 connection (multiprocessing.connection framing = raw messages, no auth handshake):
 
-    client -> host   JSON  {"op":"speak", "text":..., "voice":"woman"|"man"|"woman2"|"man2", "speed":1.0, "tags":false}
+    client -> host   JSON  {"op":"speak", "text":..., "voice":"woman"|"man"|"woman2"|"man2"|"woman3", "speed":1.0, "tags":false}
                            {"op":"ping"} | {"op":"quit"}
     host -> client   b"S" + UTF-8 sentence text      (before its audio; informational)
                      b"A" + PCM int16 LE, 24 kHz mono (one sentence, trimmed + end pause)

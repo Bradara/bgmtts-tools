@@ -2,6 +2,7 @@
 
     python scripts/fetch_upstream.py            # small stress model only (default)
     python scripts/fetch_upstream.py --all      # also stress base/large (~340 MB)
+    python scripts/fetch_upstream.py --latest   # newest upstream commit instead of PINS (then update PINS)
 
 Sources (MIT, author: monydochev):
     model: https://huggingface.co/monydochev/bgmtts
@@ -24,6 +25,14 @@ REPOS = {
     "bgmtts2-model": ("models", "monydochev/bgmtts2"),
     "bgmtts2-demo": ("spaces", "monydochev/bgmtts2-demo"),
 }
+# Upstream commits the builds use: a new upstream commit changes the models (and file names), so it is taken only on
+# purpose (--latest, then update these and test). None = newest.
+PINS = {
+    "bgmtts-model": "73524e0d038183ffaa42dafb7c8c803437c924a5",
+    "bgmtts-demo": "89d41c1447c300319a91bfb5a2e6f5be74cb01a1",
+    "bgmtts2-model": "88f1383a4b19dddf5bfc75f0fefe67224e1456cc",
+    "bgmtts2-demo": "5203fe07933d64268274776ebaa48bb96e7ada0c",
+}
 BIG = ("stress_base", "stress_large", "stress/base.", "stress/large.")
 
 
@@ -43,11 +52,14 @@ def sha256(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--all", action="store_true", help="include large stress models")
+    ap.add_argument("--latest", action="store_true", help="newest upstream commits instead of PINS")
     args = ap.parse_args()
 
     manifest = {}
     for local, (kind, repo) in REPOS.items():
-        info = get_json(f"https://huggingface.co/api/{kind}/{repo}?blobs=true")
+        pin = None if args.latest else PINS.get(local)
+        rev = f"/revision/{pin}" if pin else ""
+        info = get_json(f"https://huggingface.co/api/{kind}/{repo}{rev}?blobs=true")
         manifest[local] = {"repo": repo, "kind": kind, "sha": info["sha"]}
         prefix = "spaces/" if kind == "spaces" else ""
         for s in info["siblings"]:

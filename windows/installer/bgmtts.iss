@@ -99,10 +99,12 @@ Root: HKLM32; Subkey: "Software\Classes\CLSID\{#Clsid}\InprocServer32"; ValueTyp
 #emit Voice("HKLM64", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
 #emit Voice("HKLM64", "BGMTTS_bgBG_Woman2", "BGMTTS Симона 2", "woman2", "Female")
 #emit Voice("HKLM64", "BGMTTS_bgBG_Man2", "BGMTTS Симеон 2", "man2", "Male")
+#emit Voice("HKLM64", "BGMTTS_bgBG_Woman3", "BGMTTS Симона 3", "woman3", "Female")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Woman", "BGMTTS Симона", "woman", "Female")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Man", "BGMTTS Симеон", "man", "Male")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Woman2", "BGMTTS Симона 2", "woman2", "Female")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Man2", "BGMTTS Симеон 2", "man2", "Male")
+#emit Voice("HKLM32", "BGMTTS_bgBG_Woman3", "BGMTTS Симона 3", "woman3", "Female")
 
 ; the stress model choice of the user who uninstalls (bgmtts-settings.ps1 creates it)
 Root: HKCU; Subkey: "Software\BGMTTS"; Flags: uninsdeletekey dontcreatekey

@@ -185,11 +185,11 @@ try {
       speechSynthesis.onvoiceschanged = () => res(get());
       setTimeout(() => res(get()), 3000);
     }));
-    check(voices.length === 4, `speechSynthesis voices: ${voices.join(", ") || "none"}`);
-    if (voices.length) {
-      const spoken = await web.evaluate(() => new Promise((res) => {
+    check(voices.length === 5, `speechSynthesis voices: ${voices.join(", ") || "none"}`);
+    for (const name of voices.length ? ["BGMTTS Симеон 2", "BGMTTS Симона 3"] : []) {
+      const spoken = await web.evaluate((name) => new Promise((res) => {
         const u = new SpeechSynthesisUtterance("Добър ден, това е гласът на разширението.");
-        u.voice = speechSynthesis.getVoices().find((v) => v.name === "BGMTTS Симеон 2");
+        u.voice = speechSynthesis.getVoices().find((v) => v.name === name);
         const ev = [];
         const t0 = performance.now();
         u.onstart = () => ev.push("start");
@@ -197,8 +197,8 @@ try {
         u.onerror = (e) => { ev.push(`error:${e.error}`); res({ ev, secs: 0 }); };
         speechSynthesis.speak(u);
         setTimeout(() => res({ ev, secs: -1 }), 30000);
-      }));
-      check(spoken.ev.join(" ") === "start end", `web page speechSynthesis.speak with "BGMTTS Симеон 2": ${spoken.ev.join(" ")} (${spoken.secs.toFixed(1)} s)`);
+      }), name);
+      check(spoken.ev.join(" ") === "start end", `web page speechSynthesis.speak with "${name}": ${spoken.ev.join(" ")} (${spoken.secs.toFixed(1)} s)`);
     }
   }
 } finally {

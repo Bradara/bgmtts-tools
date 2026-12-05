@@ -7,7 +7,7 @@
 //
 // Voice token values (HKLM\SOFTWARE\Microsoft\Speech\Voices\Tokens\BGMTTS_bgBG_*):
 //   CLSID               {F9FEAB77-A8AB-4585-82BB-9239C11AFEDE}
-//   BgmttsVoice         "woman" | "man" | "woman2" | "man2"
+//   BgmttsVoice         "woman" | "man" | "woman2" | "man2" | "woman3"
 //   BgmttsRoot          install folder (host in <root>\host\)
 //   BgmttsHostCommand   optional full command line that starts the host (development)
 //

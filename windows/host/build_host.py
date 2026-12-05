@@ -34,7 +34,7 @@ PY_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
 
 WHEELS = ["onnxruntime==1.32.0", "numpy==2.5.5"]
 MODEL_DIR = ROOT / "third_party" / "bgmtts2-model"
-BGMTTS_WHEEL = MODEL_DIR / "bgmtts2-0.2.1-py3-none-any.whl"
+BGMTTS_WHEEL = MODEL_DIR / "bgmtts2-0.4.0-py3-none-any.whl"
 # the float32 voice model (the extensions use int8 for size); the split decoder is for streaming
 MODELS = ["text.onnx", "decoder.onnx", "decoder_prosody.onnx", "decoder_gen.onnx", "stress_small.onnx", "LICENSE"]
 

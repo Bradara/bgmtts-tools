@@ -41,7 +41,8 @@ foreach ($v in @(
     @{ Id = "BGMTTS_bgBG_Woman"; Name = "BGMTTS Симона"; Voice = "woman"; Gender = "Female" },
     @{ Id = "BGMTTS_bgBG_Man"; Name = "BGMTTS Симеон"; Voice = "man"; Gender = "Male" },
     @{ Id = "BGMTTS_bgBG_Woman2"; Name = "BGMTTS Симона 2"; Voice = "woman2"; Gender = "Female" },
-    @{ Id = "BGMTTS_bgBG_Man2"; Name = "BGMTTS Симеон 2"; Voice = "man2"; Gender = "Male" })) {
+    @{ Id = "BGMTTS_bgBG_Man2"; Name = "BGMTTS Симеон 2"; Voice = "man2"; Gender = "Male" },
+    @{ Id = "BGMTTS_bgBG_Woman3"; Name = "BGMTTS Симона 3"; Voice = "woman3"; Gender = "Female" })) {
     $k = "$tokens\$($v.Id)"
     New-Item -Path "$k\Attributes" -Force | Out-Null
     Set-ItemProperty $k -Name "(default)" -Value $v.Name

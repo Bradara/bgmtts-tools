@@ -55,11 +55,14 @@ controller.listen();
 chrome.runtime.onInstalled.addListener(() => controller.installMenus());
 chrome.runtime.onStartup.addListener(() => controller.installMenus());
 
-// ---- chrome.ttsEngine: "BGMTTS Симона" / "BGMTTS Симеон" / "… 2" for chrome.tts and the Web Speech API -----
+// ---- chrome.ttsEngine: "BGMTTS Симона" / "BGMTTS Симеон" / "… 2" / "Симона 3" for chrome.tts and the Web Speech API -----
 let ttsJob = null; // {id, sendTtsEvent, length}
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-/** "BGMTTS Симеон 2" -> "man2", "BGMTTS Симона" -> "woman" (no name: Симона). */
-const ttsVoice = (name = "") => (/симеон|мъж|\bman/i.test(name) ? "man" : "woman") + (/2\s*$/.test(name) ? "2" : "");
+/** "BGMTTS Симеон 2" -> "man2", "BGMTTS Симона 3" -> "woman3", "BGMTTS Симона" -> "woman" (no name: Симона). */
+const ttsVoice = (name = "") => {
+  const man = /симеон|мъж|\bman/i.test(name), n = (/([23])\s*$/.exec(name) || [])[1] || "";
+  return man ? (n === "2" ? "man2" : "man") : `woman${n}`;
+};
 
 chrome.ttsEngine.onSpeak.addListener(async (utterance, options, sendTtsEvent) => {
   const id = `tts-${Date.now()}`;

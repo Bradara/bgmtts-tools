@@ -11,7 +11,7 @@
    (`chrome.ttsEngine`), така че и други разширения и сайтове да могат да го ползват.
 2. **Разширение за Firefox** — чете избран текст и страници с bgmtts (Firefox няма `ttsEngine` API, затова
    разширението има собствен плейър).
-3. **Windows SAPI 5 глас** — инсталатор, който добавя „BGMTTS Симона“, „BGMTTS Симона 2“ (жени), „BGMTTS Симеон“ и „BGMTTS Симеон 2“ (мъже) към системните гласове.
+3. **Windows SAPI 5 глас** — инсталатор, който добавя „BGMTTS Симона“, „BGMTTS Симона 2“, „BGMTTS Симона 3“ (жени), „BGMTTS Симеон“ и „BGMTTS Симеон 2“ (мъже) към системните гласове.
    След това ги виждат NVDA, Balabolka, Word, Firefox (Web Speech API) и всяка програма, която ползва SAPI.
    Chrome и Edge показват само OneCore гласовете на Windows, не SAPI 5 — там гласът идва от разширението.
 4. **macOS глас** (прототип, [macos/README.md](macos/README.md)) — Speech Synthesis Provider разширение (`AVSpeechSynthesisProviderAudioUnit`,
@@ -26,7 +26,7 @@
 | Свойство | Стойност |
 | --- | --- |
 | Автор | [monydochev](https://huggingface.co/monydochev) — модел: [monydochev/bgmtts](https://huggingface.co/monydochev/bgmtts), демо: [monydochev/bgmtts-demo](https://huggingface.co/spaces/monydochev/bgmtts-demo) |
-| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; Симона 3: `woman3` / `жена3` / `симона3` (JS ядро и macOS, bgmtts2 0.4.0); в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]`, `[жена3]` (и имената) сменят гласа. Браузърните разширения, JS ядрото, Windows и macOS са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)); Android още е на bgmtts |
+| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; Симона 3: `woman3` / `жена3` / `симона3` (bgmtts2 0.4.0); в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]`, `[жена3]` (и имената) сменят гласа. Браузърните разширения, JS ядрото, Windows и macOS са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)); Android още е на bgmtts |
 | Изход | float32, 24 kHz, моно |
 | Скорост | ~25–30× по-бързо от реално време на лаптоп CPU |
 | Файлове | `text.fp16.onnx` (3.9 MB) + `decoder.mix.onnx` (10.9 MB) + модел за ударения `small` (18 MB) + данни за G2P (~1 MB) |
@@ -139,7 +139,7 @@ npm run check:firefox
 
 ```powershell
 python -m venv .venv2
-.venv2\Scripts\pip install third_party\bgmtts2-model\bgmtts2-0.2.1-py3-none-any.whl
+.venv2\Scripts\pip install third_party\bgmtts2-model\bgmtts2-0.4.0-py3-none-any.whl
 npm run compare
 ```
 
@@ -164,7 +164,7 @@ tts.speak("[жена] Добър ден! [мъж] Здравейте.", { speed:
 | Контекстно меню | „Прочети с BGMTTS“, „Прочети страницата“, „Спри“ | същото |
 | Клавиши | Alt+Shift+R избрано · Alt+Shift+P страница · Alt+Shift+Space пауза · Alt+Shift+S стоп | същото |
 | Popup | избор на речник (малък / среден / голям) със сваляне и прогрес, четеният текст по изречения (клик = чете оттам, ◀ ▶ = предишно/следващо, Ctrl+V = нов текст), текущо изречение, глас, скорост, сила, размер на шрифта, пауза/стоп | същото |
-| Системен глас на браузъра | **да** — „BGMTTS Симона“, „BGMTTS Симеон“, „BGMTTS Симона 2“ и „BGMTTS Симеон 2“ (`chrome.ttsEngine`) в `chrome.tts` и в `speechSynthesis` на всяка страница | няма такова API във Firefox |
+| Системен глас на браузъра | **да** — „BGMTTS Симона“, „BGMTTS Симеон“, „BGMTTS Симона 2“, „BGMTTS Симеон 2“ и „BGMTTS Симона 3“ (`chrome.ttsEngine`) в `chrome.tts` и в `speechSynthesis` на всяка страница | няма такова API във Firefox |
 | Синтез | offscreen document, 1 worker × 4 WASM нишки | background page, 3 worker-а × 1 нишка |
 | Първи звук / скорост | ~1,4 s / ~5× реално време | ~2,8 s / ~1,3× на изречение, ~3× при дълъг текст |
 
@@ -209,7 +209,7 @@ npm run lint:firefox         # web-ext lint (валидаторът на AMO)
 
 ## Windows: SAPI 5 глас
 
-Инсталаторът `dist\bgmtts-setup-<версия>.exe` (~75 MB; пълният float32 модел на bgmtts2) добавя гласовете **„BGMTTS Симона“**, **„BGMTTS Симона 2“** (жени), **„BGMTTS Симеон“** и **„BGMTTS Симеон 2“** (мъже) (bg-BG)
+Инсталаторът `dist\bgmtts-setup-<версия>.exe` (~75 MB; пълният float32 модел на bgmtts2) добавя гласовете **„BGMTTS Симона“**, **„BGMTTS Симона 2“**, **„BGMTTS Симона 3“** (жени), **„BGMTTS Симеон“** и **„BGMTTS Симеон 2“** (мъже) (bg-BG)
 към системните SAPI 5 гласове, за 64- и 32-битови програми. Нужни са права на администратор, защото SAPI изброява
 само гласовете в HKLM. Работи с всяка програма, която ползва SAPI 5: NVDA (синтезатор SAPI5), Balabolka,
 `System.Speech`, `SAPI.SpVoice`, както и `speechSynthesis` във Firefox. **Chrome** (и вероятно Edge) на Windows
