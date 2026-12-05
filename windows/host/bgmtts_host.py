@@ -39,7 +39,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
 
 PROTOCOL = 1
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SR = 24000
 log = logging.getLogger("bgmtts-host")
 
