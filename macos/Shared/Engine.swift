@@ -134,7 +134,7 @@ final class Engine {
         let r2 = try decSess.run(withInputs: ["h": h, "t_en": tEn, "aln": try tensor(aln, .float, [1, n, t]), "voice": v],
                                  outputNames: ["wav"], runOptions: nil)
         guard let wav = r2["wav"] else { throw EngineError.model("decoder: no output") }
-        let w = try floats(wav)
+        let w = Engine.gatePauses(Engine.applyGain(try floats(wav), voice: Int(vi)))
         return Engine.pauseFit(Array(w.prefix(max(0, w.count - 50))), sentence: s.text, speed: speed)
     }
 
@@ -227,6 +227,67 @@ final class Engine {
 
     private static let endPause: [Character: Double] = [".": 0.65, "?": 0.8, "!": 0.8, "…": 1.05, ",": 0.25, ";": 0.35, ":": 0.35]
     private static let closers: Set<Character> = ["\"", "»", "“", "”", "'"]
+
+    /// The voices speak at different levels: a gain per voice (dB) brings each to about -19 LUFS (bgmtts2 GAIN).
+    private static let gain: [Float] = [5.1, 2.5, -0.1, 2.0].map { Float(pow(10.0, $0 / 20)) }
+
+    /// Volume of the voice, with the peak kept at most 0.97, as applyGain() in core/engine.js.
+    static func applyGain(_ w: [Float], voice: Int) -> [Float] {
+        let g = voice >= 0 && voice < gain.count ? gain[voice] : 1
+        var pk: Float = 0
+        for x in w { pk = max(pk, abs(x * g)) }
+        let sc = pk > 0.97 ? g * 0.97 / pk : g
+        return w.map { $0 * sc }
+    }
+
+    /// Silence inside a sentence, as gatePauses() in core/engine.js: runs of 10 ms frames quieter than thrDb below the
+    /// loudest frame that last at least minMs (the model's faint hum in pauses) become silence, with fadeMs edges.
+    static func gatePauses(_ w: [Float], thrDb: Double = -42, minMs: Int = 80, fadeMs: Double = 15) -> [Float] {
+        let b = 240
+        let nb = w.count / b
+        if nb < 3 { return w }
+        var r = [Float](repeating: 0, count: nb)
+        var pk: Float = 0
+        for k in 0..<nb {
+            var e: Float = 0
+            for i in k * b..<k * b + b { e += w[i] * w[i] }
+            r[k] = (e / Float(b)).squareRoot()
+            pk = max(pk, r[k])
+        }
+        if pk <= 0 { return w }
+        let thr = pk * Float(pow(10.0, thrDb / 20))
+        let m = max(1, minMs / 10)
+        var g = [Float](repeating: 1, count: nb)
+        var any = false
+        var i = 0
+        while i < nb {
+            if r[i] < thr {
+                var j = i
+                while j < nb && r[j] < thr { j += 1 }
+                if j - i >= m { for q in i..<j { g[q] = 0 }; any = true }
+                i = j
+            } else { i += 1 }
+        }
+        if !any { return w }
+        var env = [Float](repeating: 1, count: w.count)
+        for k in 0..<nb { for q in k * b..<k * b + b { env[q] = g[k] } }
+        let kk = Int((fadeMs / 1000 * Double(sampleRate)).rounded())
+        var h = [Float](repeating: 0, count: 2 * kk + 1)
+        var hs: Float = 0
+        for q in 0...(2 * kk) {
+            h[q] = Float(0.5 - 0.5 * cos(2 * Double.pi * Double(q + 1) / Double(2 * kk + 2)))
+            hs += h[q]
+        }
+        var out = [Float](repeating: 0, count: w.count)
+        for q in 0..<w.count {
+            let a = max(0, q - kk), z = min(w.count - 1, q + kk)
+            if env[a] == 1 && env[z] == 1 { out[q] = w[q]; continue }
+            var s: Float = 0
+            for j in a...z { s += env[j] * h[j - q + kk] }
+            out[q] = w[q] * s / hs
+        }
+        return out
+    }
 
     /// Trim the model's silence (keep 60 ms) and add a pause by the end mark, as pauseFit() in core/engine.js.
     static func pauseFit(_ w: [Float], sentence: String, speed: Float) -> [Float] {

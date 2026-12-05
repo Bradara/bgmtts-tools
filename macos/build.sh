@@ -3,6 +3,7 @@
 #
 #   macos/build.sh             build into macos/build/
 #   macos/build.sh --install   also copy to /Applications, start it once and show what the system registered
+#   macos/build.sh --release   also pack dist/bgmtts-macos-<version>.zip for GitHub Releases (version: package.json)
 #
 # Signing: ad hoc ("Sign to Run Locally") by default. With a free Apple ID added in Xcode > Settings > Accounts,
 # BGMTTS_TEAM=<team id> macos/build.sh signs with that personal team instead.
@@ -21,10 +22,10 @@ need xcodebuild "инсталирай Xcode от App Store и пусни: sudo x
 
 echo "== 1/4 модели и frontend"
 [ -d node_modules ] || npm install
-if [ ! -f build/assets/text.int8.onnx ]; then
-  python3 -I scripts/fetch_upstream.py
-  python3 -I scripts/build_assets.py
-fi
+# always: fetch_upstream skips files it already has (checked by sha256), build_assets is quick
+python3 -I scripts/fetch_upstream.py | grep -v "^  ok" || true
+python3 -I scripts/build_assets.py
+VERSION=$(node -p "require('./package.json').version")
 node scripts/build_mac.mjs --check
 
 echo "== 2/4 Xcode проект"
@@ -37,7 +38,7 @@ if [ -n "${BGMTTS_TEAM:-}" ]; then
 fi
 set +e
 xcodebuild -project macos/BGMTTS.xcodeproj -scheme BGMTTS -configuration Release \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$OUT/dd" ${SIGN[@]+"${SIGN[@]}"} build \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$OUT/dd" MARKETING_VERSION="$VERSION"   ${SIGN[@]+"${SIGN[@]}"} build \
   >"$OUT/xcodebuild.log" 2>&1
 status=$?
 set -e
@@ -51,6 +52,15 @@ rm -rf "$OUT/BGMTTS.app"
 ditto "$APP" "$OUT/BGMTTS.app"
 echo "OK: $OUT/BGMTTS.app ($(du -sh "$OUT/BGMTTS.app" | cut -f1))"
 codesign -dv "$OUT/BGMTTS.app/Contents/PlugIns/BgmttsVoice.appex" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier" || true
+
+if [[ "${1:-}" == "--release" ]]; then
+  mkdir -p "$ROOT/dist"
+  ZIP="$ROOT/dist/bgmtts-macos-$VERSION.zip"
+  rm -f "$ZIP"
+  ditto -c -k --sequesterRsrc --keepParent "$OUT/BGMTTS.app" "$ZIP"
+  echo "release: $ZIP ($(du -h "$ZIP" | cut -f1)); sha256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
+  exit 0
+fi
 
 echo "== 4/4 инсталиране"
 if [[ "${1:-}" != "--install" ]]; then

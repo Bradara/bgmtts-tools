@@ -10,27 +10,36 @@ enum Log {
     static let app = Logger(subsystem: subsystem, category: "app")
 }
 
-/// The two voices as the system sees them.
+/// The four voices (bgmtts2) as the system sees them.
 enum Voices {
     static let simona = "io.github.bradara.bgmtts.simona"
     static let simeon = "io.github.bradara.bgmtts.simeon"
+    static let simona2 = "io.github.bradara.bgmtts.simona2"
+    static let simeon2 = "io.github.bradara.bgmtts.simeon2"
     static let language = "bg-BG"
 
-    /// System voice identifier -> engine voice ("woman" / "man").
-    static func engineVoice(_ identifier: String?) -> String { identifier == simeon ? "man" : "woman" }
+    /// System voice identifier, display name, engine voice, gender.
+    static let list: [(id: String, name: String, engine: String, gender: AVSpeechSynthesisVoiceGender)] = [
+        (simona, "BGMTTS Симона", "woman", .female),
+        (simeon, "BGMTTS Симеон", "man", .male),
+        (simona2, "BGMTTS Симона 2", "woman2", .female),
+        (simeon2, "BGMTTS Симеон 2", "man2", .male),
+    ]
+
+    /// System voice identifier -> engine voice ("woman" / "man" / "woman2" / "man2"); unknown -> "woman".
+    static func engineVoice(_ identifier: String?) -> String {
+        list.first { $0.id == identifier }?.engine ?? "woman"
+    }
 
     static var all: [AVSpeechSynthesisProviderVoice] {
-        let a = AVSpeechSynthesisProviderVoice(name: "BGMTTS Симона", identifier: simona,
-                                               primaryLanguages: [language], supportedLanguages: [language])
-        a.gender = .female
-        let b = AVSpeechSynthesisProviderVoice(name: "BGMTTS Симеон", identifier: simeon,
-                                               primaryLanguages: [language], supportedLanguages: [language])
-        b.gender = .male
-        for v in [a, b] {
-            v.version = "0.1.0"
-            v.voiceSize = 32_000_000 // the models are shared by both voices
+        list.map { e in
+            let v = AVSpeechSynthesisProviderVoice(name: e.name, identifier: e.id,
+                                                   primaryLanguages: [language], supportedLanguages: [language])
+            v.gender = e.gender
+            v.version = "0.2.0" // bgmtts2
+            v.voiceSize = 32_000_000 // the models are shared by all voices
+            return v
         }
-        return [a, b]
     }
 }
 

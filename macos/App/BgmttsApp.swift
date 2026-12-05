@@ -146,11 +146,12 @@ struct ContentView: View {
                 .border(Color.secondary.opacity(0.4))
             HStack {
                 Picker("Глас", selection: $m.voice) {
-                    Text("Симона").tag(Voices.simona)
-                    Text("Симеон").tag(Voices.simeon)
+                    ForEach(Voices.list, id: \.id) { v in
+                        Text(v.name.replacingOccurrences(of: "BGMTTS ", with: "")).tag(v.id)
+                    }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 240)
+                .frame(width: 400)
                 Text("Скорост \(m.speed, specifier: "%.2f")")
                     .monospacedDigit()
                 Slider(value: $m.speed, in: 0.5...2.5, step: 0.05)
