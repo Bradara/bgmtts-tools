@@ -19,6 +19,15 @@ need node "brew install node"
 need python3 "xcode-select --install"
 need xcodegen "brew install xcodegen"
 need xcodebuild "инсталирай Xcode от App Store и пусни: sudo xcode-select -s /Applications/Xcode.app"
+# xcodebuild exists with the Command Line Tools too, but works only with the full Xcode selected
+if ! xcodebuild -version >/dev/null 2>&1; then
+  echo "xcodebuild не работи: активна е папката $(xcode-select -p), а трябва пълният Xcode." >&2
+  echo "Инсталирай Xcode от App Store, после:" >&2
+  echo "  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer" >&2
+  echo "  sudo xcodebuild -license accept" >&2
+  echo "  xcodebuild -runFirstLaunch" >&2
+  exit 1
+fi
 
 echo "== 1/4 модели и frontend"
 [ -d node_modules ] || npm install
