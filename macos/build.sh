@@ -3,7 +3,8 @@
 #
 #   macos/build.sh             build into macos/build/
 #   macos/build.sh --install   also copy to /Applications, start it once and show what the system registered
-#   macos/build.sh --release   also pack dist/bgmtts-macos-<version>.zip for GitHub Releases (version: package.json)
+#   macos/build.sh --release   also pack dist/bgmtts-macos-<version>.zip for GitHub Releases
+#                              (version: package.json, or BGMTTS_VERSION=0.4.0 macos/build.sh --release)
 #
 # Signing: ad hoc ("Sign to Run Locally") by default. With a free Apple ID added in Xcode > Settings > Accounts,
 # BGMTTS_TEAM=<team id> macos/build.sh signs with that personal team instead.
@@ -34,10 +35,11 @@ echo "== 1/4 модели и frontend"
 # always: fetch_upstream skips files it already has (checked by sha256), build_assets is quick
 python3 -I scripts/fetch_upstream.py | grep -v "^  ok" || true
 python3 -I scripts/build_assets.py
-VERSION=$(node -p "require('./package.json').version")
+VERSION=${BGMTTS_VERSION:-$(node -p "require('./package.json').version")}
 node scripts/build_mac.mjs --check
 
-echo "== 2/4 Xcode проект"
+echo "== 2/4 onnxruntime и Xcode проект"
+macos/fetch_onnxruntime.sh
 (cd macos && xcodegen generate --quiet)
 
 echo "== 3/4 xcodebuild (дневник: macos/build/xcodebuild.log)"
@@ -86,5 +88,5 @@ sleep 3
 echo "-- pluginkit:"
 pluginkit -mAvvv -i io.github.bradara.bgmtts.voice 2>&1 || echo "(не е регистриран)"
 echo "-- auval:"
-auval -a 2>/dev/null | grep -i -E "ausp" || echo "(няма ausp компоненти)"
+auval -s ausp 2>/dev/null | grep -E "^ausp bgmt Brdr" || echo "(ausp bgmt Brdr не е регистриран)"
 auval -v ausp bgmt Brdr 2>&1 | tail -5 || true

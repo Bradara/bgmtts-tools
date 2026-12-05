@@ -7,8 +7,9 @@
 //   for await (const chunk of tts.synth("[жена] Здравейте! [мъж] Добър ден.", { speed: 1.0 })) play(chunk.pcm);
 //
 // The pipeline: voice tags -> stress (ONNX model; fixed stress only for number/month/unit words) -> sentences -> IPA
-// -> text.onnx (durations) -> decoder.onnx (24 kHz float32 audio) -> gain per voice -> silence in the pauses inside
-// the sentence -> trim the model's silence and add a pause by the end mark -> above speed 1.2: made at 1.0 and time-stretched with the pitch kept (WSOLA).
+// -> text.onnx (durations) -> decoder.onnx (24 kHz float32 audio) -> de-esser -> gain per voice -> trim the model's
+// silence and add a pause by the end mark -> above speed 1.2: made at 1.0 and time-stretched with the pitch kept (WSOLA).
+// Since bgmtts2 0.3.0 the model itself is silent in pauses, so gatePauses() is no longer applied (upstream gate: false).
 
 import { Lexicon } from "./upstream/g2p/lexicon.js";
 import { createG2P, parseEnLex } from "./upstream/g2p/text.js";
@@ -19,8 +20,8 @@ export const SAMPLE_RATE = 24000;
 
 /** File names the loader is asked for (build/assets/ layout, see scripts/build_assets.py). */
 export const ASSET_FILES = {
-  text: "text.int8.onnx",
-  decoder: "decoder.int8.onnx",
+  text: "text.fp16.onnx",
+  decoder: "decoder.mix.onnx",
   stress: "stress_small.onnx",
   voices: "voices.json",
   symbols: "symbols.json",
@@ -33,29 +34,30 @@ export const ASSET_FILES = {
 /** Above this speed the sentence is made at 1.0 and sped up by WSOLA (pitch kept), as upstream. */
 export const STRETCH_ABOVE = 1.2;
 
-/** The model's voices in the order of its voice input; display names Симона, Симеон, Симона 2, Симеон 2. */
-export const VOICES = ["woman", "man", "woman2", "man2"];
+/** The model's voices in the order of its voice input; display names Симона, Симеон, Симона 2, Симеон 2, Симона 3. */
+export const VOICES = ["woman", "man", "woman2", "man2", "woman3"];
 const VOICE_ALIASES = {
   woman: ["woman", "жена", "женски", "симона", "female", "f", ""],
   man: ["man", "мъж", "мъжки", "симеон", "male", "m"],
   woman2: ["woman2", "жена2", "симона2", "female2", "f2"],
   man2: ["man2", "мъж2", "симеон2", "male2", "m2"],
+  woman3: ["woman3", "жена3", "симона3", "female3", "f3"],
 };
-const VOICE_TAG = /\[\s*(мъжки|мъж\s?2|мъж|man\s?2|man|симеон\s?2|симеон|женски|жена\s?2|жена|woman\s?2|woman|симона\s?2|симона)\s*\]/giu;
+const VOICE_TAG = /\[\s*(мъжки|мъж\s?2|мъж|man\s?2|man|симеон\s?2|симеон|женски|жена\s?[23]|жена|woman\s?[23]|woman|симона\s?[23]|симона)\s*\]/giu;
 const END_PAUSE = { ".": 0.65, "?": 0.8, "!": 0.8, "…": 1.05, ",": 0.25, ";": 0.35, ":": 0.35 };
 /** The voices speak at different levels: a gain per voice brings each to about -19 LUFS (upstream GAIN, dB). */
-const GAIN = [5.1, 2.5, -0.1, 2.0].map((g) => 10 ** (g / 20));
+const GAIN = [5.1, 2.5, -0.1, 2.0, -0.2].map((g) => 10 ** (g / 20));
 
 /** "woman" | "жена" | "симона" ... -> "woman"; "man" | "мъж" | "симеон" -> "man"; "жена2" | "симона 2" -> "woman2";
- *  "мъж2" | "симеон 2" -> "man2". */
+ *  "мъж2" | "симеон 2" -> "man2"; "жена3" | "симона 3" -> "woman3". */
 export function voiceName(name) {
   const n = String(name ?? "woman").trim().toLowerCase().replace(/\s+/g, "");
   for (const [v, names] of Object.entries(VOICE_ALIASES)) if (names.includes(n)) return v;
   throw new Error(`unknown voice '${name}': use woman / жена / симона, man / мъж / симеон, woman2 / жена2 / симона2 ` +
-    `or man2 / мъж2 / симеон2`);
+    `man2 / мъж2 / симеон2 or woman3 / жена3 / симона3`);
 }
 
-/** Split on [жена] / [мъж] / [жена2] / [мъж2] tags: [{voice, text}], empty parts dropped. */
+/** Split on [жена] / [мъж] / [жена2] / [мъж2] / [жена3] tags: [{voice, text}], empty parts dropped. */
 export function splitVoices(text, voice = "woman") {
   const out = [];
   let v = voiceName(voice);
@@ -263,7 +265,42 @@ export function applyGain(w, vi) {
   return out;
 }
 
-/** Silence inside a sentence (upstream gatePauses): the model keeps a faint tone at the voice's pitch in pauses (a
+/** De-esser (upstream deEss, bgmtts2 0.3.0): the training data has loud с/ш/ц, the model copies them. Where the share
+ *  of energy above hz (zero-phase 2nd-order high-pass, run forward and back) is high, that band goes down by up to db.
+ *  With no reduction the sound is untouched. */
+export function deEss(x, db = 6, hz = 4500, ratio = 0.35) {
+  if (!(db > 0) || x.length < 64) return x;
+  const w = Math.tan(Math.PI * hz / SAMPLE_RATE), q = Math.SQRT1_2, n = 1 / (1 + w / q + w * w);
+  const b0 = n, b1 = -2 * n, b2 = n, a1 = 2 * (w * w - 1) * n, a2 = (1 - w / q + w * w) * n;
+  const bq = (src, dst, rev) => {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    const N = src.length;
+    for (let k = 0; k < N; k++) {
+      const i = rev ? N - 1 - k : k, v = src[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = v; y2 = y1; y1 = y; dst[i] = y;
+    }
+  };
+  const hb = new Float32Array(x.length);
+  bq(x, hb, false);
+  bq(hb, hb, true);
+  const sm = (e, ms) => {
+    const a = Math.exp(-1 / (ms / 1e3 * SAMPLE_RATE));
+    let v = 0;
+    for (let i = 0; i < e.length; i++) e[i] = v = a * v + (1 - a) * e[i];
+    v = 0;
+    for (let i = e.length - 1; i >= 0; i--) e[i] = v = a * v + (1 - a) * e[i];
+    return e;
+  };
+  const eb = sm(hb.map((v) => v * v), 4), ex = sm(Array.from(x, (v) => v * v), 4);
+  const lo = ratio, hi = Math.min(0.95, lo + 0.3), out = new Float32Array(x.length);
+  for (let i = 0; i < x.length; i++) {
+    const r = eb[i] / (ex[i] + 1e-9), t = Math.min(1, Math.max(0, (r - lo) / (hi - lo)));
+    out[i] = x[i] - (1 - 10 ** (-db * t * t * (3 - 2 * t) / 20)) * hb[i];
+  }
+  return out;
+}
+
+/** Silence inside a sentence (upstream gatePauses; not applied since bgmtts2 0.3.0, kept for older models): the model keeps a faint tone at the voice's pitch in pauses (a
  *  comma, a dash), heard as a hum. Every run of 10 ms frames quieter than thrDb below the loudest frame that lasts at
  *  least minMs becomes silence, with fadeMs raised-cosine edges. */
 export function gatePauses(w, thrDb = -42, minMs = 80, fadeMs = 15) {
@@ -501,7 +538,7 @@ export class BgmTTS {
     const r2 = await this.decSess.run({
       h: r1.h, t_en: r1.t_en, aln: new this.ort.Tensor("float32", aln, [1, L, T]), ...V,
     });
-    const w = gatePauses(applyGain(r2.wav.data, vi));
+    const w = applyGain(deEss(r2.wav.data), vi);
     return { pcm: pauseFit(w.subarray(0, Math.max(0, w.length - 50)), sentence, speed), ipa };
   }
 

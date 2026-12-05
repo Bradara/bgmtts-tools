@@ -15,13 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 TP = ROOT / "third_party"
 MODEL = TP / "bgmtts2-model"
 DEMO = TP / "bgmtts2-demo"
-Q = DEMO / "models/bgmtts2q"  # int8 voice model (only in the demo Space)
+Q = DEMO / "models/bgmtts2q"  # small voice model: generator int8, prosody + text fp16 (only in the demo Space)
 BUILD = ROOT / "build"
 
 # logical name (see core/engine.js ASSET_FILES) -> source
 ASSETS = {
-    "text.int8.onnx": Q / "text.int8.onnx",
-    "decoder.int8.onnx": Q / "decoder.int8.onnx",
+    "text.fp16.onnx": Q / "text.fp16.onnx",
+    "decoder.mix.onnx": Q / "decoder.mix.onnx",
     "stress_small.onnx": MODEL / "stress_small.onnx",
     "voices.json": Q / "voices.json",
     "symbols.json": DEMO / "models/symbols.json",

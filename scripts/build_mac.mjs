@@ -18,10 +18,10 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const src = join(root, "build", "assets");
 const out = join(root, "macos", "Resources", "model");
 
-const FILES = ["text.int8.onnx", "decoder.int8.onnx", "symbols.json", "voices.json", "vocab.txt",
+const FILES = ["text.fp16.onnx", "decoder.mix.onnx", "symbols.json", "voices.json", "vocab.txt",
   "num_stress.json", "acronyms.json", "LICENSE"];
 
-if (!existsSync(join(src, "text.int8.onnx"))) {
+if (!existsSync(join(src, "text.fp16.onnx"))) {
   console.error("build/assets/ is missing: run `npm run fetch` and `npm run assets` first");
   process.exit(1);
 }

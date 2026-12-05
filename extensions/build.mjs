@@ -13,7 +13,7 @@ const DIST = join(ROOT, "dist");
 const pkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
 const targets = process.argv.slice(2).length ? process.argv.slice(2) : ["chrome", "firefox"];
 
-if (!existsSync(join(WEB, "assets", "text.int8.onnx"))) {
+if (!existsSync(join(WEB, "assets", "text.fp16.onnx"))) {
   console.error("build/web is missing — run: python scripts/build_assets.py");
   process.exit(1);
 }

@@ -1,5 +1,4 @@
 import Foundation
-import OnnxRuntimeBindings
 
 enum EngineError: Error, CustomStringConvertible {
     case missing(String)
@@ -17,7 +16,7 @@ enum EngineError: Error, CustomStringConvertible {
 
 /// bgmtts on macOS: the text frontend (normalization, stress, G2P) runs as JavaScript in JavaScriptCore
 /// ([Frontend], the same bundle Android runs in QuickJS), the three ONNX models run in onnxruntime.
-/// The signal code is ported from core/engine.js (frames, pauseFit, wsola), as Engine.kt on Android.
+/// The signal code is ported from core/engine.js (frames, deEss, applyGain, pauseFit, wsola), as Engine.kt on Android.
 ///
 /// Not thread-safe: every call must come from the same thread (Speaker's worker).
 final class Engine {
@@ -65,7 +64,7 @@ final class Engine {
         }
         let voicesData = try Data(contentsOf: url("voices.json"))
         let voices = (try JSONSerialization.jsonObject(with: voicesData) as? [String]) ?? ["woman", "man"]
-        let engine = Engine(env: env, textSess: try session("text.int8.onnx"), decSess: try session("decoder.int8.onnx"),
+        let engine = Engine(env: env, textSess: try session("text.fp16.onnx"), decSess: try session("decoder.mix.onnx"),
                             stressSess: try session("stress_small.u8.onnx"), voices: voices)
         let tModels = Int(Date().timeIntervalSince(t0) * 1000)
 
@@ -134,7 +133,8 @@ final class Engine {
         let r2 = try decSess.run(withInputs: ["h": h, "t_en": tEn, "aln": try tensor(aln, .float, [1, n, t]), "voice": v],
                                  outputNames: ["wav"], runOptions: nil)
         guard let wav = r2["wav"] else { throw EngineError.model("decoder: no output") }
-        let w = Engine.gatePauses(Engine.applyGain(try floats(wav), voice: Int(vi)))
+        // bgmtts2 0.3.0+: the model is silent in pauses itself, so no gatePauses (upstream gate: false)
+        let w = Engine.applyGain(Engine.deEss(try floats(wav)), voice: Int(vi))
         return Engine.pauseFit(Array(w.prefix(max(0, w.count - 50))), sentence: s.text, speed: speed)
     }
 
@@ -229,7 +229,7 @@ final class Engine {
     private static let closers: Set<Character> = ["\"", "»", "“", "”", "'"]
 
     /// The voices speak at different levels: a gain per voice (dB) brings each to about -19 LUFS (bgmtts2 GAIN).
-    private static let gain: [Float] = [5.1, 2.5, -0.1, 2.0].map { Float(pow(10.0, $0 / 20)) }
+    private static let gain: [Float] = [5.1, 2.5, -0.1, 2.0, -0.2].map { Float(pow(10.0, $0 / 20)) }
 
     /// Volume of the voice, with the peak kept at most 0.97, as applyGain() in core/engine.js.
     static func applyGain(_ w: [Float], voice: Int) -> [Float] {
@@ -240,7 +240,48 @@ final class Engine {
         return w.map { $0 * sc }
     }
 
-    /// Silence inside a sentence, as gatePauses() in core/engine.js: runs of 10 ms frames quieter than thrDb below the
+    /// De-esser, as deEss() in core/engine.js (bgmtts2 0.3.0): where the share of energy above `hz` (zero-phase
+    /// 2nd-order high-pass) is high, that band goes down by up to `db`. With no reduction the sound is untouched.
+    static func deEss(_ x: [Float], db: Double = 6, hz: Double = 4500, ratio: Double = 0.35) -> [Float] {
+        let n = x.count
+        if !(db > 0) || n < 64 { return x }
+        let w = tan(Double.pi * hz / Double(sampleRate)), q = 0.5.squareRoot(), nn = 1 / (1 + w / q + w * w)
+        let b0 = nn, b1 = -2 * nn, b2 = nn, a1 = 2 * (w * w - 1) * nn, a2 = (1 - w / q + w * w) * nn
+        var hb = [Float](repeating: 0, count: n)
+        func biquad(_ src: [Float], _ dst: inout [Float], reverse: Bool) {
+            var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+            for k in 0..<n {
+                let i = reverse ? n - 1 - k : k
+                let v = Double(src[i])
+                let y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+                x2 = x1; x1 = v; y2 = y1; y1 = y
+                dst[i] = Float(y)
+            }
+        }
+        biquad(x, &hb, reverse: false)
+        let fwd = hb
+        biquad(fwd, &hb, reverse: true)
+        func smooth(_ e: inout [Double], ms: Double) {
+            let a = exp(-1 / (ms / 1000 * Double(sampleRate)))
+            var v = 0.0
+            for i in 0..<e.count { v = a * v + (1 - a) * e[i]; e[i] = v }
+            v = 0
+            for i in stride(from: e.count - 1, through: 0, by: -1) { v = a * v + (1 - a) * e[i]; e[i] = v }
+        }
+        var eb = hb.map { Double($0 * $0) }
+        var ex = x.map { Double($0) * Double($0) }
+        smooth(&eb, ms: 4)
+        smooth(&ex, ms: 4)
+        let lo = ratio, hi = min(0.95, lo + 0.3)
+        var out = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let r = eb[i] / (ex[i] + 1e-9), t = min(1, max(0, (r - lo) / (hi - lo)))
+            out[i] = Float(Double(x[i]) - (1 - pow(10, -db * t * t * (3 - 2 * t) / 20)) * Double(hb[i]))
+        }
+        return out
+    }
+
+    /// Silence inside a sentence, as gatePauses() in core/engine.js (not applied since bgmtts2 0.3.0): runs of 10 ms frames quieter than thrDb below the
     /// loudest frame that last at least minMs (the model's faint hum in pauses) become silence, with fadeMs edges.
     static func gatePauses(_ w: [Float], thrDb: Double = -42, minMs: Int = 80, fadeMs: Double = 15) -> [Float] {
         let b = 240

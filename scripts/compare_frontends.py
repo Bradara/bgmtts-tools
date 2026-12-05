@@ -24,7 +24,7 @@ js = json.loads(subprocess.run(["node", str(ROOT / "scripts/frontend_dump.mjs"),
 # the Python package wants text.onnx / decoder.onnx / stress_small.onnx in one folder
 assets, mdir = ROOT / "build/assets", ROOT / "build/py-int8"
 mdir.mkdir(parents=True, exist_ok=True)
-for src_name, dst_name in [("text.int8.onnx", "text.onnx"), ("decoder.int8.onnx", "decoder.onnx"),
+for src_name, dst_name in [("text.fp16.onnx", "text.onnx"), ("decoder.mix.onnx", "decoder.onnx"),
                            ("stress_small.onnx", "stress_small.onnx")]:
     shutil.copy2(assets / src_name, mdir / dst_name)
 tts = TTS(model_dir=str(mdir))

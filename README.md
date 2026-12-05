@@ -26,10 +26,10 @@
 | Свойство | Стойност |
 | --- | --- |
 | Автор | [monydochev](https://huggingface.co/monydochev) — модел: [monydochev/bgmtts](https://huggingface.co/monydochev/bgmtts), демо: [monydochev/bgmtts-demo](https://huggingface.co/spaces/monydochev/bgmtts-demo) |
-| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]` (и имената) сменят гласа. Браузърните разширения, JS ядрото и Windows са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)); Android и macOS още са на bgmtts |
+| Гласове | Симона: `woman` / `жена` / `симона`; Симеон: `man` / `мъж` / `симеон`; Симона 2: `woman2` / `жена2` / `симона2`; Симеон 2: `man2` / `мъж2` / `симеон2`; Симона 3: `woman3` / `жена3` / `симона3` (JS ядро и macOS, bgmtts2 0.4.0); в текста `[жена]`, `[мъж]`, `[жена2]`, `[мъж2]`, `[жена3]` (и имената) сменят гласа. Браузърните разширения, JS ядрото, Windows и macOS са на bgmtts2 ([модел](https://huggingface.co/monydochev/bgmtts2), [демо](https://huggingface.co/spaces/monydochev/bgmtts2-demo)); Android още е на bgmtts |
 | Изход | float32, 24 kHz, моно |
 | Скорост | ~25–30× по-бързо от реално време на лаптоп CPU |
-| Файлове | `text.int8.onnx` (2 MB) + `decoder.int8.onnx` (9.8 MB) + модел за ударения `small` (18 MB) + данни за G2P (~1 MB) |
+| Файлове | `text.fp16.onnx` (3.9 MB) + `decoder.mix.onnx` (10.9 MB) + модел за ударения `small` (18 MB) + данни за G2P (~1 MB) |
 | Лиценз | **MIT** — свободна употреба, включително търговска, при запазване на бележката за авторските права |
 
 Обработката на текста има четири стъпки:
@@ -38,7 +38,7 @@
 текст → нормализация (числа, дати, мерки, съкращения)
       → ударения (невронен модел, ONNX; постоянно ударение само за числа, месеци и мерки)
       → G2P (графеми → IPA символи)
-      → text.int8.onnx (продължителности) → decoder.int8.onnx (звук, 24 kHz)
+      → text.fp16.onnx (продължителности) → decoder.mix.onnx (звук, 24 kHz)
       → над скорост 1.2: синтез при 1.0 и ускоряване със запазена височина (WSOLA)
 ```
 

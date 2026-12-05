@@ -10,12 +10,13 @@ enum Log {
     static let app = Logger(subsystem: subsystem, category: "app")
 }
 
-/// The four voices (bgmtts2) as the system sees them.
+/// The five voices (bgmtts2 0.4.0) as the system sees them.
 enum Voices {
     static let simona = "io.github.bradara.bgmtts.simona"
     static let simeon = "io.github.bradara.bgmtts.simeon"
     static let simona2 = "io.github.bradara.bgmtts.simona2"
     static let simeon2 = "io.github.bradara.bgmtts.simeon2"
+    static let simona3 = "io.github.bradara.bgmtts.simona3"
     static let language = "bg-BG"
 
     /// System voice identifier, display name, engine voice, gender.
@@ -24,9 +25,10 @@ enum Voices {
         (simeon, "BGMTTS Симеон", "man", .male),
         (simona2, "BGMTTS Симона 2", "woman2", .female),
         (simeon2, "BGMTTS Симеон 2", "man2", .male),
+        (simona3, "BGMTTS Симона 3", "woman3", .female),
     ]
 
-    /// System voice identifier -> engine voice ("woman" / "man" / "woman2" / "man2"); unknown -> "woman".
+    /// System voice identifier -> engine voice ("woman" / "man" / "woman2" / "man2" / "woman3"); unknown -> "woman".
     static func engineVoice(_ identifier: String?) -> String {
         list.first { $0.id == identifier }?.engine ?? "woman"
     }
@@ -36,7 +38,7 @@ enum Voices {
             let v = AVSpeechSynthesisProviderVoice(name: e.name, identifier: e.id,
                                                    primaryLanguages: [language], supportedLanguages: [language])
             v.gender = e.gender
-            v.version = "0.2.0" // bgmtts2
+            v.version = "0.4.0" // bgmtts2
             v.voiceSize = 32_000_000 // the models are shared by all voices
             return v
         }

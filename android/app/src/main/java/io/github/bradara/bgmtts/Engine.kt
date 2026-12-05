@@ -185,8 +185,8 @@ class Engine private constructor(
                 setIntraOpNumThreads(min(4, Runtime.getRuntime().availableProcessors()))
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
-            val textSess = env.createSession(bytes("text.int8.onnx"), opts)
-            val decSess = env.createSession(bytes("decoder.int8.onnx"), opts)
+            val textSess = env.createSession(bytes("text.fp16.onnx"), opts)
+            val decSess = env.createSession(bytes("decoder.mix.onnx"), opts)
             val stressSess = env.createSession(bytes("stress_small.onnx"), opts)
             val vj = JSONArray(text("voices.json"))
             val voices = List(vj.length()) { vj.getString(it) }

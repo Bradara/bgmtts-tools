@@ -15,10 +15,10 @@ const src = join(root, "build", "assets");
 const out = join(root, "android", "app", "src", "main", "assets");
 
 // assets the service reads (Engine.kt); en_bg.tsv is stored un-gzipped (QuickJS has no DecompressionStream)
-const FILES = ["text.int8.onnx", "decoder.int8.onnx", "stress_small.onnx", "symbols.json", "voices.json", "vocab.txt",
+const FILES = ["text.fp16.onnx", "decoder.mix.onnx", "stress_small.onnx", "symbols.json", "voices.json", "vocab.txt",
   "num_stress.json", "acronyms.json", "LICENSE"];
 
-if (!existsSync(join(src, "text.int8.onnx"))) {
+if (!existsSync(join(src, "text.fp16.onnx"))) {
   console.error("build/assets/ is missing: run `npm run assets` first");
   process.exit(1);
 }

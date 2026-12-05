@@ -16,7 +16,7 @@ public class AudioUnitFactory: NSObject, AUAudioUnitFactory {
     }
 }
 
-/// The speech synthesizer the system loads for "BGMTTS Симона" and "BGMTTS Симеон".
+/// The speech synthesizer the system loads for the BGMTTS voices (Voices.list).
 ///
 /// synthesizeSpeechRequest() starts the engine on its own thread and returns at once; the render block hands
 /// the sentences out as they come and waits for the next one when it is ahead of the engine.
@@ -31,6 +31,7 @@ public class BgmttsAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                          options: AudioComponentInstantiationOptions = []) throws {
         format = AVAudioFormat(standardFormatWithSampleRate: Double(Engine.sampleRate), channels: 1)!
         outputBus = try AUAudioUnitBus(format: format)
+        outputBus.maximumChannelCount = 1 // mono only: other formats are refused
         try super.init(componentDescription: componentDescription, options: options)
         busses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
         let speaker = Speaker.shared
@@ -42,6 +43,9 @@ public class BgmttsAudioUnit: AVSpeechSynthesisProviderAudioUnit {
     }
 
     public override var outputBusses: AUAudioUnitBusArray { busses }
+
+    /// No input, one output channel (auval needs this; without it the unit claims to take any channel count).
+    public override var channelCapabilities: [NSNumber]? { [0, 1] }
 
     public override var speechVoices: [AVSpeechSynthesisProviderVoice] {
         get { Voices.all }

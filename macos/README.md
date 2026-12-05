@@ -1,6 +1,6 @@
 # BGMTTS за macOS (етап 4, прототип)
 
-Системен глас за macOS 14+: „BGMTTS Симона“, „BGMTTS Симеон“, „BGMTTS Симона 2“ и „BGMTTS Симеон 2“ (bgmtts2) в System Settings → Accessibility → Spoken Content,
+Системен глас за macOS 14+: „BGMTTS Симона“, „BGMTTS Симеон“, „BGMTTS Симона 2“, „BGMTTS Симеон 2“ и „BGMTTS Симона 3“ (bgmtts2 0.4.0) в System Settings → Accessibility → Spoken Content,
 за VoiceOver, „Speak Selection“, Safari/Chrome (Web Speech API) и всяка програма с `AVSpeechSynthesizer`.
 
 ```text
@@ -11,9 +11,12 @@ BGMTTS.app                       тестов екран: „Директно“
 ```
 
 - Текстът (нормализация, ударения, G2P) е същият JS като в Android (`android/js/frontend.js`), но тук в
-  **JavaScriptCore**. Моделите вървят в **onnxruntime** (Swift пакет `onnxruntime-swift-package-manager`).
-  Звуковата обработка (`frames`, `applyGain`, `gatePauses`, `pauseFit`, `wsola`) е пренесена от `core/engine.js` в `Shared/Engine.swift`.
-- Обективният C API на onnxruntime няма bool тензори, затова `build_mac.mjs` прави `stress_small.u8.onnx`:
+  **JavaScriptCore**. Моделите вървят в **onnxruntime** 1.31.1 през неговия C API (`Shared/ORT.swift`).
+  `libonnxruntime.1.dylib` и хедърите идват от официалния NuGet пакет `Microsoft.ML.OnnxRuntime` (`fetch_onnxruntime.sh`,
+  с фиксиран sha256) и се вграждат веднъж, в `BGMTTS.app/Contents/Frameworks`. Swift пакетът
+  `onnxruntime-swift-package-manager` беше махнат от GitHub през ноември 2026.
+  Звуковата обработка (`frames`, `deEss`, `applyGain`, `pauseFit`, `wsola`) е пренесена от `core/engine.js` в `Shared/Engine.swift`.
+- Swift обвивката подава само float/int64/uint8 тензори, затова `build_mac.mjs` прави `stress_small.u8.onnx`:
   входът `vmask` е uint8 и има Cast възел. `--check` проверява, че резултатът е същият като на оригинала.
 - Extension-ът няма достъп до мрежата и всичко е в bundle-а.
 
@@ -41,7 +44,7 @@ macos/build.sh --install
 ## Проба
 
 1. В BGMTTS натисни **Директно**. Това проверява моделите, JavaScriptCore и звука без системата.
-2. Разделът **Регистрация** трябва да показва „AU компонент: Bradara: BGMTTS“ и четирите гласа. Тогава натисни
+2. Разделът **Регистрация** трябва да показва „AU компонент: Bradara: BGMTTS“ и петте гласа. Тогава натисни
    **Чрез системата**.
 3. Отвори System Settings → Accessibility → Spoken Content → System voice → Manage Voices… → Bulgarian.
 4. Пусни `macos/logs.sh` в отделен терминал. Показва дневника на приложението и на extension-а (`BgmttsVoice`).

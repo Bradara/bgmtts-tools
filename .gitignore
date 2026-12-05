@@ -24,3 +24,4 @@ android/app/src/main/assets/
 macos/Resources/model/
 macos/build/
 macos/*.xcodeproj/
+macos/Vendor/
