@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from bgmtts2 import TTS
-from bgmtts2.tts import _sentences
+from bgmtts2.tts import _sentences, text_to_ipa
 
 ROOT = Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -31,12 +31,12 @@ tts = TTS(model_dir=str(mdir))
 bad = 0
 for item in js:
     py_st = tts.stress_text(item["input"])
-    py_sents = _sentences(py_st)
+    py_sents = _sentences(tts._marked(item["input"]))
     errs = []
     if py_st != item["stressed"]:
         errs.append(f"  stress  py: {py_st}\n          js: {item['stressed']}")
     for i, (p, j) in enumerate(zip(py_sents, item["sentences"])):
-        ipa = tts.ipa(p)
+        ipa = text_to_ipa(p)
         if ipa != j["ipa"]:
             errs.append(f"  ipa[{i}] py: {ipa}\n          js: {j['ipa']}")
         if audio:

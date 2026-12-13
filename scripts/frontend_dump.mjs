@@ -8,9 +8,9 @@ const audio = process.argv.includes("--audio");
 const tts = await createNodeTTS();
 const out = [];
 for (const input of lines) {
-  const stressed = (await tts.stressText(input)).text;
+  const { text: stressed, voice } = await tts.stressText(input);
   const sentences = [];
-  for (const s of splitSentences(stressed)) {
+  for (const s of splitSentences(voice)) {
     sentences.push({ text: s, ipa: tts.ipa(s), samples: audio ? (await tts.synthSentence(s)).pcm.length : null });
   }
   out.push({ input, stressed, sentences });

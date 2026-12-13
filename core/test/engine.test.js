@@ -73,7 +73,9 @@ test("sanitize: unchanged Bulgarian, fixed input the frontend would reject", () 
   assert.equal(sanitize("Это ёж"), "Ето йож");
   assert.equal(sanitize("Ђорђе"), "Джордже");
   assert.equal(sanitize("Стрес̀"), "Стрес");
-  assert.equal(sanitize("мѐжду̀").normalize("NFD"), "мѐжду".normalize("NFD"));
+  assert.equal(sanitize("дво\u0300ета\u0300жен").normalize("NFD"), "дво\u0300ета\u0300жен".normalize("NFD")); // several marks: all kept
+  assert.equal(sanitize("+у\u0301ра"), "+ура"); // one vowel marked twice
+  assert.equal(sanitize("според\u0331 x\u0331"), "според\u0331 x"); // "no stress" only after a Bulgarian word
   assert.equal(sanitize("a\u0007b"), "a b");
 });
 

@@ -39,7 +39,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
 
 PROTOCOL = 1
-VERSION = "0.4.0"
+VERSION = "0.4.9"
 SR = 24000
 log = logging.getLogger("bgmtts-host")
 
@@ -146,23 +146,28 @@ VOWELS = "аеиоуъюяАЕИОУЪЮЯ"
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _CYR = re.compile(r"[\u0400-\u04ff]")
 _PLUS = re.compile(r"\+(?![аеиоуъюяѝѐАЕИОУЪЮЯЍЀ])")
-_LONE_MARK = re.compile(r"(^|[^\w])[\u0300\u0301]+")
-_WORD = re.compile(r"[+\u0400-\u04ff\u0300\u0301]+")
+_LONE_MARK = re.compile(r"(^|[^\w\u0300\u0301\u0331])[\u0300\u0301\u0331]+")
+_LONE_NONE = re.compile(r"(?<![\u0400-\u04ff\u0300\u0301\u0331])\u0331+")
+_WORD = re.compile(r"[+\u0400-\u04ff\u0300\u0301\u0331]+")
+NONE = "\u0331"  # right after a word: read it without a stress (bgmtts2 0.4.8)
 
 
 def _fix_word(m: re.Match) -> str:
-    out, marked = [], False
+    out, plus, marked = [], False, False  # plus: a '+' stands before this vowel, it is marked already
     for ch in unicodedata.normalize("NFD", m.group(0)):
         if ch in "\u0300\u0301":
-            if not marked and out and out[-1] in VOWELS:
+            if not plus and out and out[-1] in VOWELS:
                 out.append(ch)
                 marked = True
         elif ch == "+":
-            if not marked:
-                out.append(ch)
-                marked = True
-        else:
             out.append(ch)
+            plus = marked = True
+        elif ch != NONE:
+            if plus and out[-1] != "+":
+                plus = False
+            out.append(ch)
+    if not marked and m.group(0).endswith(NONE):
+        out.append(NONE)
     return unicodedata.normalize("NFC", "".join(out))
 
 
@@ -171,12 +176,12 @@ def sanitize(text: str) -> str:
     s = _CTRL.sub(" ", unicodedata.normalize("NFC", text or ""))
     s = _CYR.sub(lambda m: CYR_MAP.get(m.group(0), m.group(0) if BG_LETTER.match(m.group(0)) else " "), s)
     s = _PLUS.sub(" плюс ", s)
-    s = _LONE_MARK.sub(r"\1", s)
+    s = _LONE_NONE.sub("", _LONE_MARK.sub(r"\1", s))
     return _WORD.sub(_fix_word, s)
 
 
 # abbreviations the upstream normalizer does not know (see core/engine.js expandAbbrev; keep the two in step)
-_B0 = r"(?<![^\W_])"  # start of a word
+_B0 = r"(?<![^\W_])(?<![\u0300\u0301\u0331])"  # start of a word (a stress mark is part of its word)
 _UP = r"(?=[А-ЯЀЍA-Z])"
 _ABBR = [(re.compile(a), b) for a, b in [
     (_B0 + r"(пр|сл)\.\s*Х\.(?![^\W\d_])", r"\1. Хр."),
@@ -184,7 +189,6 @@ _ABBR = [(re.compile(a), b) for a, b in [
     (_B0 + r"сл\.\s*(?=Христа)", "след "),
     (_B0 + r"вр\.\s*изп\.\s*", "временно изпълняващ "),
     (_B0 + r"гл\.\s*ас\.\s*", "главен асистент "),
-    (_B0 + r"бел\.\s*ред\.", "бележка на редакцията"),
     (_B0 + r"г-н(?![^\W\d_])", "господин"), (_B0 + r"Г-н(?![^\W\d_])", "Господин"),
     (_B0 + r"г-жа(?![^\W\d_])", "госпожа"), (_B0 + r"Г-жа(?![^\W\d_])", "Госпожа"),
     (_B0 + r"г-ца(?![^\W\d_])", "госпожица"), (_B0 + r"Г-ца(?![^\W\d_])", "Госпожица"),
@@ -277,41 +281,6 @@ def split_long(sentence: str, max_len: int = 250) -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------- stress model ("речник")
-# small is installed with the voice; base/large are downloaded per user by tools/bgmtts-settings.ps1 into
-# %LOCALAPPDATA%\BGMTTS\models (checked there by size and SHA-256) and chosen in HKCU\Software\BGMTTS StressModel.
-STRESS_MODELS = {"small": ("stress_small.onnx", 18430612), "base": ("stress_base.onnx", 100648995),
-                 "large": ("stress_large.onnx", 238771807)}
-
-
-def user_models() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA", ".")) / "BGMTTS" / "models"
-
-
-def wanted_stress() -> str:
-    r"""BGMTTS_STRESS, else HKCU\Software\BGMTTS StressModel, else small."""
-    name = os.environ.get("BGMTTS_STRESS", "")
-    if not name:
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\BGMTTS") as k:
-                name = str(winreg.QueryValueEx(k, "StressModel")[0])
-        except OSError:
-            name = ""
-    name = name.strip().lower()
-    return name if name in STRESS_MODELS else "small"
-
-
-def stress_file(name: str, model_dir: Path) -> tuple[str, Path]:
-    """(the model actually usable, its path): a downloaded model only when complete, else small."""
-    if name != "small":
-        f, size = STRESS_MODELS[name]
-        p = user_models() / f
-        if p.is_file() and p.stat().st_size == size:
-            return name, p
-    return "small", model_dir / STRESS_MODELS["small"][0]
-
-
 # ---------------------------------------------------------------- synthesis
 STRETCH_ABOVE = 1.2  # as bgmtts2 TTS.synth(stretch_above=1.2) and core/engine.js
 SPLIT_DECODER = ("decoder_prosody.onnx", "decoder_gen.onnx")  # bgmtts2 streaming (bgmtts2/stream.py)
@@ -320,6 +289,8 @@ SPLIT_DECODER = ("decoder_prosody.onnx", "decoder_gen.onnx")  # bgmtts2 streamin
 def stream_enabled() -> bool:
     """BGMTTS_STREAM=0 turns the streaming decoder off (whole sentences, as before 0.2.0)."""
     return os.environ.get("BGMTTS_STREAM", "1").strip() not in ("0", "false", "no", "off")
+
+
 class Synth:
     def __init__(self, model_dir: Path, threads: int):
         from bgmtts2 import TTS
@@ -344,10 +315,7 @@ class Synth:
         # it is as fast as int8 (the extensions use the int8 model for size)
         self.tts._text = ort.InferenceSession(str(model_dir / "text.onnx"), so, providers=prov)
         self.tts._dec = ort.InferenceSession(str(model_dir / "decoder.onnx"), so, providers=prov)
-        self.ort, self.so, self.prov, self.model_dir = ort, so, prov, model_dir
-        self.stress_wanted = wanted_stress()
-        self.stress_name, path = stress_file(self.stress_wanted, model_dir)
-        self.tts._stress = ort.InferenceSession(str(path), so, providers=prov)
+        self.tts._stress = ort.InferenceSession(str(model_dir / "stress_small.onnx"), so, providers=prov)
         self.mod = tts_mod
         self.alone_text = alone_text
         # Streaming: the decoder split in a whole-sentence prosody part and a generator run on growing windows, so the
@@ -363,30 +331,8 @@ class Synth:
             for _ in self.chunks("Проба.", 0, 1.0):  # warm up the split decoder too
                 pass
         self.load_seconds = time.perf_counter() - t0
-        log.info("models loaded from %s in %.1f s (threads=%d, stress model %s, streaming %s)", model_dir,
-                 self.load_seconds, threads, self.stress_name, "on" if self.parts else "off")
-
-    def sync_stress(self):
-        """Load the stress model chosen in the settings if it changed (checked before every reading)."""
-        wanted = wanted_stress()
-        if wanted == self.stress_wanted:
-            return
-        self.stress_wanted = wanted
-        name, path = stress_file(wanted, self.model_dir)
-        if name == self.stress_name:
-            if name != wanted:
-                log.warning("stress model %s is not downloaded; using %s", wanted, name)
-            return
-        t0 = time.perf_counter()
-        try:
-            sess = self.ort.InferenceSession(str(path), self.so, providers=self.prov)
-        except Exception:  # noqa: BLE001
-            log.exception("cannot load the stress model %s", path)
-            return
-        with self.lock:
-            self.tts._stress = sess
-            self.stress_name = name
-        log.info("stress model %s loaded in %.1f s", name, time.perf_counter() - t0)
+        log.info("models loaded from %s in %.1f s (threads=%d, streaming %s)", model_dir,
+                 self.load_seconds, threads, "on" if self.parts else "off")
 
     def sentences(self, text: str, voice: str, tags: bool):
         text = expand_abbrev(sanitize(text))
@@ -408,7 +354,7 @@ class Synth:
             for block in split_blocks(seg):
                 try:
                     with self.lock:
-                        st = self.tts.stress_text(block)
+                        st = self.tts._marked(block)  # stressed, U+0331 after words without a stress
                 except Exception as e:  # noqa: BLE001 — a bad block must not stop the reading
                     log.warning("stress failed (%s): %r", e, block[:80])
                     st = block
@@ -537,7 +483,6 @@ class Server:
             if op == "ping":
                 conn.send_bytes(b"P" + json.dumps({"version": VERSION, "protocol": PROTOCOL, "pid": os.getpid(),
                                                    "load_seconds": round(self.synth.load_seconds, 2),
-                                                   "stress": self.synth.stress_name,
                                                    "streaming": bool(self.synth.parts)}).encode())
             elif op == "quit":
                 conn.send_bytes(b"D")
@@ -568,7 +513,6 @@ class Server:
         voice = str(req.get("voice", "woman"))
         tags = bool(req.get("tags", False))
         t0 = time.perf_counter()
-        self.synth.sync_stress()
         n = 0
         first = None
         for vi, s in self.synth.sentences(text, voice, tags):

@@ -14,8 +14,7 @@ export function createController({ send }) {
     const s = { ...(await getSettings()), ...overrides };
     const id = overrides.id ?? `u${Date.now()}-${++n}`;
     const from = Math.max(0, Number(overrides.from) || 0);
-    const r = await send({ cmd: "speak", id, text, from, voice: s.voice, speed: s.speed, volume: s.volume,
-      stressModel: s.stressModel });
+    const r = await send({ cmd: "speak", id, text, from, voice: s.voice, speed: s.speed, volume: s.volume });
     return { id, ...(r || {}) };
   }
 
@@ -40,13 +39,9 @@ export function createController({ send }) {
       case "stop":
       case "pause":
       case "resume":
-      case "preload": return send({ ...m, stressModel: (await getSettings()).stressModel });
+      case "preload":
       case "getState":
       case "getDoc":
-      case "models":
-      case "downloadModel":
-      case "cancelDownload":
-      case "removeModel":
       case "synthTest":
         return send(m);
       default: throw new Error(`unknown command ${m.cmd}`);

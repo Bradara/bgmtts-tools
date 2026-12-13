@@ -4,7 +4,7 @@
 #   macos/build.sh             build into macos/build/
 #   macos/build.sh --install   also copy to /Applications, start it once and show what the system registered
 #   macos/build.sh --release   also pack dist/bgmtts-macos-<version>.zip for GitHub Releases
-#                              (version: package.json, or BGMTTS_VERSION=0.4.0 macos/build.sh --release)
+#                              (version: package.json, or BGMTTS_VERSION=0.4.9 macos/build.sh --release)
 #
 # Signing: ad hoc ("Sign to Run Locally") by default. With a free Apple ID added in Xcode > Settings > Accounts,
 # BGMTTS_TEAM=<team id> macos/build.sh signs with that personal team instead.

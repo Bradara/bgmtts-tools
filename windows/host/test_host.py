@@ -110,7 +110,7 @@ def main():
             check(len(pcm2) > host.SR and not errs, f"voice {v}: {len(pcm2) / 2 / host.SR:.2f} s audio {errs}")
 
         fuzz = ["Език C++ и C#.", "Это русский текст.", "Україні ґанок.", "Ђорђе.", "2+2=4", "Стрес̀.", "+",
-                "Мѐжду̀ ду̀мите", "😀 ©®™", "\x07\x00", "", "   ", "a" * 5000]
+                "Мѐжду̀ ду̀мите", "дво\u0300ета\u0300жен м+уз+ика", "според\u0331 мен", "x\u0331 \u0331а", "+у\u0301", "кро\u0301ул. ок.", "😀 ©®™", "\x07\x00", "", "   ", "a" * 5000]
         bad = []
         for f in fuzz:
             _, _, errs, _, _ = speak(f)
@@ -121,8 +121,8 @@ def main():
         # sanitize must match core/engine.js
         js = subprocess.run(["node", "-e", "import('./core/engine.js').then(({sanitize})=>"
                              "process.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).map(sanitize))))",
-                             json.dumps(fuzz[:9])], cwd=ROOT, capture_output=True, encoding="utf-8")
-        py = [host.sanitize(f) for f in fuzz[:9]]
+                             json.dumps(fuzz[:14])], cwd=ROOT, capture_output=True, encoding="utf-8")
+        py = [host.sanitize(f) for f in fuzz[:14]]
         check(js.returncode == 0 and json.loads(js.stdout) == py, "sanitize: Python == JS")
 
         # cancel: close the pipe after the first audio, then the host must still answer

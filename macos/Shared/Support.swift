@@ -10,7 +10,7 @@ enum Log {
     static let app = Logger(subsystem: subsystem, category: "app")
 }
 
-/// The five voices (bgmtts2 0.4.0) as the system sees them.
+/// The five voices (bgmtts2 0.4.9) as the system sees them.
 enum Voices {
     static let simona = "io.github.bradara.bgmtts.simona"
     static let simeon = "io.github.bradara.bgmtts.simeon"
@@ -38,7 +38,7 @@ enum Voices {
             let v = AVSpeechSynthesisProviderVoice(name: e.name, identifier: e.id,
                                                    primaryLanguages: [language], supportedLanguages: [language])
             v.gender = e.gender
-            v.version = "0.4.0" // bgmtts2
+            v.version = "0.4.9" // bgmtts2
             v.voiceSize = 32_000_000 // the models are shared by all voices
             return v
         }

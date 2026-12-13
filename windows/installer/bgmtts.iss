@@ -3,7 +3,7 @@
 ; Build: powershell -File windows\installer\build.ps1   (needs build\win\root from windows\host\build_host.py)
 
 #ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.4.9"
 #endif
 #define Root "..\..\build\win\root"
 #define Clsid "{{F9FEAB77-A8AB-4585-82BB-9239C11AFEDE}"
@@ -37,7 +37,8 @@ UninstallDisplayIcon={app}\host\python\bgmtts-host.exe
 CloseApplications=no
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription=BGMTTS — Bulgarian SAPI voices
-; the stress model choice and the downloaded models are per user (HKCU, %LOCALAPPDATA%), removed on uninstall
+; versions before 0.4.9 kept a stress model choice and downloaded models per user (HKCU, %LOCALAPPDATA%): removed on
+; uninstall
 UsedUserAreasWarning=no
 
 [Languages]
@@ -51,8 +52,6 @@ bg.RunNow=Стартирай гласа сега
 en.RunNow=Start the voice now
 bg.TryVoice=Проба на гласа BGMTTS
 en.TryVoice=Try the BGMTTS voice
-bg.Settings=BGMTTS — речник за ударенията
-en.Settings=BGMTTS — stress model
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
@@ -63,14 +62,18 @@ Source: "{#Root}\x86\bgmtts_sapi.dll"; DestDir: "{app}\x86"; Flags: ignoreversio
 Source: "{#Root}\host\*"; DestDir: "{app}\host"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tools\try-voice.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
-Source: "..\tools\bgmtts-settings.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
+
+; the choice of a stress model is gone since 0.4.9 (bgmtts2 has only the small one), and the old Python packages must not
+; stay next to the new ones
+[InstallDelete]
+Type: files; Name: "{app}\tools\bgmtts-settings.ps1"
+Type: files; Name: "{group}\BGMTTS — речник за ударенията.lnk"
+Type: files; Name: "{group}\BGMTTS — stress model.lnk"
+Type: filesandordirs; Name: "{app}\host\python\Lib\site-packages"
 
 [Icons]
 Name: "{group}\{cm:TryVoice}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\try-voice.ps1"""; WorkingDir: "{app}"
-Name: "{group}\{cm:Settings}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\tools\bgmtts-settings.ps1"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\host\python\bgmtts-host.exe"
 
 [Registry]
 ; COM class of the engine, 64-bit and 32-bit views
@@ -106,7 +109,7 @@ Root: HKLM32; Subkey: "Software\Classes\CLSID\{#Clsid}\InprocServer32"; ValueTyp
 #emit Voice("HKLM32", "BGMTTS_bgBG_Man2", "BGMTTS Симеон 2", "man2", "Male")
 #emit Voice("HKLM32", "BGMTTS_bgBG_Woman3", "BGMTTS Симона 3", "woman3", "Female")
 
-; the stress model choice of the user who uninstalls (bgmtts-settings.ps1 creates it)
+; the stress model choice of versions before 0.4.9
 Root: HKCU; Subkey: "Software\BGMTTS"; Flags: uninsdeletekey dontcreatekey
 
 ; start the host at sign-in for every user (one host per Windows session)

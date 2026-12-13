@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BGMTTS — аудиокнига</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="row">
+    <strong class="brand">BGMTTS · аудиокнига</strong>
+    <label class="btn">Отвори .txt<input type="file" id="file" accept=".txt,text/plain" hidden></label>
+    <select id="projects" title="Запазени проекти"><option value="">Проекти…</option></select>
+    <label>Име <input id="name" size="22" placeholder="име на книгата"></label>
+    <span id="saved" class="muted"></span>
+    <span class="grow"></span>
+    <span id="status" class="muted"></span>
+  </div>
+  <div class="row">
+    <label>Разказвач <select id="narrator"></select></label>
+    <span>Реплики</span><span id="dialogue" class="chips"></span>
+    <details class="more">
+      <summary>Глави</summary>
+      <label><input type="checkbox" id="oneFile"> цялата книга в един файл</label>
+      <label>Шаблон за заглавие на глава <input id="chapterRe" size="28" placeholder="по подразбиране"></label>
+    </details>
+    <button id="recognize" class="primary" title="Маркира текста отляво наново (ръчните поправки се губят)">Разпознай →</button>
+    <span class="grow"></span>
+    <label>Скорост <input id="speed" type="number" min="0.5" max="2" step="0.05" value="1"></label>
+    <select id="format"><option value="mp3">MP3</option><option value="wav">WAV</option></select>
+    <button id="renderSel" disabled>Запиши избраните</button>
+    <button id="renderAll" class="primary" disabled>Запиши всички</button>
+    <button id="cancel" hidden>Спри</button>
+  </div>
+</header>
+<main>
+  <section id="left">
+    <div class="pane-title">Текст <span class="muted">— зареди файл, пусни го тук или постави текст</span></div>
+    <textarea id="source" spellcheck="false" placeholder="Глава 1&#10;Беше късна есен, когато Мария почука на вратата.&#10;— Може ли да вляза? — попита тя тихо.&#10;— Влизай — отвърна Иван."></textarea>
+  </section>
+  <section id="right">
+    <div class="pane-title">
+      Гласове <span id="legend"></span>
+      <span class="grow"></span>
+      <span class="muted help">клик: глас · 1–5: глас на парчето · Shift+1–5: всички реплики в абзаца · M: слей с предишното · Ctrl+Z: назад</span>
+    </div>
+    <div id="view"><p class="empty muted">Отвори книга и натисни „Разпознай →“.</p></div>
+  </section>
+</main>
+<div id="pop" hidden>
+  <div class="pop-row"><span class="muted">Това парче</span><span id="popVoices" class="chips"></span></div>
+  <div class="pop-row"><span class="muted">Репликите в абзаца</span><span id="popPara" class="chips"></span></div>
+  <div class="pop-row">
+    <button data-act="merge" title="M">Слей с предишното</button>
+    <button data-act="split" title="Раздели парчето там, където е курсорът при редакция">Раздели при курсора</button>
+    <button data-act="edit">Редактирай текста</button>
+    <button data-act="play">▶ Абзаца</button>
+  </div>
+</div>
+<audio id="player" hidden></audio>
+</body>
+</html>

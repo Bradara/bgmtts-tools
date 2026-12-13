@@ -139,51 +139,61 @@ const CYR_MAP = {
 const BG_LETTER = /[а-яА-ЯѝЍѐЀ]/;
 const VOWEL_END = /[аеиоуъюяАЕИОУЪЮЯ]$/;
 
+/** U+0331 right after a word: "read it without a stress" (bgmtts2 0.4.8). It stays in the text the voice reads. */
+const NONE = "\u0331";
+
 /** Make arbitrary text safe for the upstream frontend, which throws on: non-Bulgarian Cyrillic letters, '+' that
- *  is not a stress mark (C++, 2+2), stress marks after consonants and more than one stress mark in a word.
+ *  is not a stress mark (C++, 2+2) and stress marks after consonants. Marks on several vowels of one word are all kept
+ *  (each is a stress, bgmtts2 0.4.8), and so is U+0331 at the end of a word that has no marks.
  *  Bulgarian text without such things comes out unchanged. */
 export function sanitize(text) {
   let s = String(text ?? "").normalize("NFC").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ");
-  s = s.replace(/[Ѐ-ӿ]/g, (c) => CYR_MAP[c] ?? (BG_LETTER.test(c) ? c : " "));
-  s = s.replace(/\+(?![аеиоуъюяѝѐАЕИОУЪЮЯЍЀ])/g, " плюс ");
-  s = s.replace(/(^|[^\p{L}])[̀́]+/gu, "$1");
-  return s.replace(/[+Ѐ-ӿ̀́]+/g, (w) => {
+  s = s.replace(/[\u0400-\u04ff]/g, (c) => CYR_MAP[c] ?? (BG_LETTER.test(c) ? c : " "));
+  s = s.replace(/\+(?![аеиоуъюяѝѐАЕИОУЪЮЯЍ\u0400])/g, " плюс ");
+  s = s.replace(/(^|[^\p{L}\u0300\u0301\u0331])[\u0300\u0301\u0331]+/gu, "$1");
+  s = s.replace(/(?<![\u0400-\u04ff\u0300\u0301\u0331])\u0331+/g, "");
+  return s.replace(/[+\u0400-\u04ff\u0300\u0301\u0331]+/g, (w) => {
     let out = "";
+    let plus = false; // a '+' stands before the next vowel: that vowel is marked already
     let marked = false;
     for (const ch of w.normalize("NFD")) {
-      if (ch === "̀" || ch === "́") {
-        if (!marked && VOWEL_END.test(out)) { out += ch; marked = true; }
+      if (ch === "\u0300" || ch === "\u0301") {
+        if (!plus && VOWEL_END.test(out)) { out += ch; marked = true; }
       } else if (ch === "+") {
-        if (!marked) { out += ch; marked = true; }
-      } else out += ch;
+        out += ch;
+        plus = marked = true;
+      } else if (ch !== NONE) {
+        if (plus && !out.endsWith("+")) plus = false;
+        out += ch;
+      }
     }
+    if (!marked && /\u0331$/.test(w)) out += NONE;
     return out.normalize("NFC");
   });
 }
 
 // ---- abbreviations the upstream normalizer leaves as they are (or reads as a sentence end) -------------------
-const B0 = "(?<![\\p{L}\\p{N}])"; // start of a word
+const B0 = "(?<![\\p{L}\\p{N}\\p{M}])"; // start of a word (a stress mark is part of its word)
 const ABBR = [
   // "пр. Х." / "сл. Х." / "пр. Христа" -> the forms the normalizer knows
-  [/(?<![\p{L}\p{N}])(пр|сл)\.\s*Х\.(?!\p{L})/gu, "$1. Хр."],
-  [/(?<![\p{L}\p{N}])пр\.\s*(?=Христа)/gu, "преди "],
-  [/(?<![\p{L}\p{N}])сл\.\s*(?=Христа)/gu, "след "],
-  [/(?<![\p{L}\p{N}])вр\.\s*изп\.\s*/gu, "временно изпълняващ "],
-  [/(?<![\p{L}\p{N}])гл\.\s*ас\.\s*/gu, "главен асистент "],
-  [/(?<![\p{L}\p{N}])бел\.\s*ред\./gu, "бележка на редакцията"],
-  [/(?<![\p{L}\p{N}])г-н(?!\p{L})/gu, "господин"], [/(?<![\p{L}\p{N}])Г-н(?!\p{L})/gu, "Господин"],
-  [/(?<![\p{L}\p{N}])г-жа(?!\p{L})/gu, "госпожа"], [/(?<![\p{L}\p{N}])Г-жа(?!\p{L})/gu, "Госпожа"],
-  [/(?<![\p{L}\p{N}])г-ца(?!\p{L})/gu, "госпожица"], [/(?<![\p{L}\p{N}])Г-ца(?!\p{L})/gu, "Госпожица"],
-  [/(?<![\p{L}\p{N}])о-в(?!\p{L})/gu, "остров"],
-  [/(?<![\p{L}\p{N}])вж\.\s*/gu, "виж "], [/(?<![\p{L}\p{N}])Вж\.\s*/gu, "Виж "],
-  [/(?<![\p{L}\p{N}])ок\.\s*/gu, "около "], [/(?<![\p{L}\p{N}])Ок\.\s*/gu, "Около "],
-  [/(?<![\p{L}\p{N}])св\.\s*(?=\p{Lu})/gu, "свети "], [/(?<![\p{L}\p{N}])Св\.\s*(?=\p{Lu})/gu, "Свети "],
-  [/(?<![\p{L}\p{N}])акад\.\s*/gu, "академик "],
-  [/(?<![\p{L}\p{N}])ген\.\s*(?=\p{Lu})/gu, "генерал "],
-  [/(?<![\p{L}\p{N}])срв\.\s*/gu, "сравни "],
-  [/(?<![\p{L}\p{N}])изд\.\s*(?=\p{Lu}|[„"«])/gu, "издателство "],
-  [/(?<![\p{L}\p{N}])макс\.\s*/gu, "максимум "],
-  [/(?<![\p{L}\p{N}])мин\.\s*(?=\d)/gu, "минимум "],
+  [/(?<![\p{L}\p{N}\p{M}])(пр|сл)\.\s*Х\.(?!\p{L})/gu, "$1. Хр."],
+  [/(?<![\p{L}\p{N}\p{M}])пр\.\s*(?=Христа)/gu, "преди "],
+  [/(?<![\p{L}\p{N}\p{M}])сл\.\s*(?=Христа)/gu, "след "],
+  [/(?<![\p{L}\p{N}\p{M}])вр\.\s*изп\.\s*/gu, "временно изпълняващ "],
+  [/(?<![\p{L}\p{N}\p{M}])гл\.\s*ас\.\s*/gu, "главен асистент "],
+  [/(?<![\p{L}\p{N}\p{M}])г-н(?!\p{L})/gu, "господин"], [/(?<![\p{L}\p{N}\p{M}])Г-н(?!\p{L})/gu, "Господин"],
+  [/(?<![\p{L}\p{N}\p{M}])г-жа(?!\p{L})/gu, "госпожа"], [/(?<![\p{L}\p{N}\p{M}])Г-жа(?!\p{L})/gu, "Госпожа"],
+  [/(?<![\p{L}\p{N}\p{M}])г-ца(?!\p{L})/gu, "госпожица"], [/(?<![\p{L}\p{N}\p{M}])Г-ца(?!\p{L})/gu, "Госпожица"],
+  [/(?<![\p{L}\p{N}\p{M}])о-в(?!\p{L})/gu, "остров"],
+  [/(?<![\p{L}\p{N}\p{M}])вж\.\s*/gu, "виж "], [/(?<![\p{L}\p{N}\p{M}])Вж\.\s*/gu, "Виж "],
+  [/(?<![\p{L}\p{N}\p{M}])ок\.\s*/gu, "около "], [/(?<![\p{L}\p{N}\p{M}])Ок\.\s*/gu, "Около "],
+  [/(?<![\p{L}\p{N}\p{M}])св\.\s*(?=\p{Lu})/gu, "свети "], [/(?<![\p{L}\p{N}\p{M}])Св\.\s*(?=\p{Lu})/gu, "Свети "],
+  [/(?<![\p{L}\p{N}\p{M}])акад\.\s*/gu, "академик "],
+  [/(?<![\p{L}\p{N}\p{M}])ген\.\s*(?=\p{Lu})/gu, "генерал "],
+  [/(?<![\p{L}\p{N}\p{M}])срв\.\s*/gu, "сравни "],
+  [/(?<![\p{L}\p{N}\p{M}])изд\.\s*(?=\p{Lu}|[„"«])/gu, "издателство "],
+  [/(?<![\p{L}\p{N}\p{M}])макс\.\s*/gu, "максимум "],
+  [/(?<![\p{L}\p{N}\p{M}])мин\.\s*(?=\d)/gu, "минимум "],
 ];
 const ROMAN = { I: 1, V: 5, X: 10, L: 50, C: 100 };
 function roman(s) {
@@ -221,8 +231,8 @@ export function expandAbbrev(text) {
   return s;
 }
 
-/** Remove stress marks. */
-export const unmark = (s) => s.normalize("NFD").replace(/[̀́]/g, "").normalize("NFC");
+/** Remove stress marks and the "no stress" sign. */
+export const unmark = (s) => s.normalize("NFD").replace(/[\u0300\u0301\u0331]/g, "").normalize("NFC");
 
 /** The model starts each sentence with ~0.7 s of silence and ends with ~0.25 s: trim both (keep 60 ms), then add
  *  a pause by the end mark, scaled with the speed. */
@@ -428,12 +438,11 @@ export class BgmTTS {
    * @param {object} o.ort              onnxruntime-web or onnxruntime-node module
    * @param {(name:string)=>Promise<Uint8Array>} o.load   reads a file from ASSET_FILES
    * @param {boolean} [o.stress=true]   load the stress model (else: only fixed and your own stress marks)
-   * @param {string} [o.stressFile]     the stress model file asked from `load` (default ASSET_FILES.stress)
    * @param {boolean} [o.voice=true]    load the voice models (false: a planner that only stresses and splits text)
    * @param {(text:string, frac:number)=>void} [o.onStatus]
    * @param {object} [o.sessionOptions] passed to InferenceSession.create
    */
-  static async create({ ort, load, stress = true, stressFile = ASSET_FILES.stress, voice = true, onStatus = () => {},
+  static async create({ ort, load, stress = true, voice = true, onStatus = () => {},
     sessionOptions = {} }) {
     const t = new BgmTTS();
     t.ort = ort;
@@ -466,7 +475,7 @@ export class BgmTTS {
     t.stress = null;
     if (stress) {
       onStatus("Зареждам модела за ударения…", 0.6);
-      t.stressSess = await ort.InferenceSession.create(await load(stressFile), sessionOptions);
+      t.stressSess = await ort.InferenceSession.create(await load(ASSET_FILES.stress), sessionOptions);
       t.stress = createStress({ vocabText, lex: t.lex, g2p: t.g2p, names: null });
     }
     t.loadSeconds = (Date.now() - t0) / 1000;
@@ -476,9 +485,13 @@ export class BgmTTS {
 
   _i64(a, dims) { return new this.ort.Tensor("int64", BigInt64Array.from(a.flat(), BigInt), dims); }
 
-  /** Text -> the same text normalized, with a grave mark (U+0300) after every stressed vowel. */
+  /** Text -> {text, voice}: the same text normalized, with a grave mark (U+0300) after every stressed vowel; `voice` is
+   *  what ipa() must be given: the same with U+0331 after the words said without a stress. */
   async stressText(text, { noLex = false } = {}) {
-    if (!this.stress) return { text: this.g2p.normalizeText(text, { mark: "grave" }), info: [] };
+    if (!this.stress) {
+      const t = this.g2p.normalizeText(text, { mark: "grave" });
+      return { text: t, voice: t, info: [] };
+    }
     const { feats, state } = this.stress.prepare(text, { noLex });
     const preds = [];
     for (const f of feats) {
@@ -568,7 +581,7 @@ export class BgmTTS {
   /** Stress one block; on a frontend error fall back to the fixed stresses only, then skip the block (null). */
   async _stressBlock(block, stress) {
     try {
-      return stress ? (await this.stressText(block)).text : this.g2p.normalizeText(block, { mark: "grave" });
+      return stress ? (await this.stressText(block)).voice : this.g2p.normalizeText(block, { mark: "grave" });
     } catch (e) {
       this.onWarning?.(`stress: ${e.message}`);
       try { return this.g2p.normalizeText(block, { stress: false }); } catch { return null; }

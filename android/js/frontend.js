@@ -55,7 +55,7 @@ function stressText(block) {
     if (!r) throw new Error("stress model failed");
     return JSON.parse(r);
   });
-  return stress.finish(state, preds).text;
+  return stress.finish(state, preds).voice;
 }
 
 /** Stress one block; on a frontend error fall back to the fixed stresses only, then skip the block (as engine.js). */
