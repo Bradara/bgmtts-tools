@@ -26,6 +26,7 @@ export function createController({ send }) {
   }
 
   async function installMenus() {
+    if (!api.contextMenus) return; // Firefox for Android
     await api.contextMenus.removeAll();
     api.contextMenus.create({ id: MENU.selection, title: "Прочети с BGMTTS", contexts: ["selection"] });
     api.contextMenus.create({ id: MENU.page, title: "Прочети страницата с BGMTTS", contexts: ["page"] });
@@ -48,15 +49,21 @@ export function createController({ send }) {
     }
   }
 
+  // Firefox for Android has neither contextMenus nor commands: there the popup is the only way in
   function listen() {
-    api.contextMenus.onClicked.addListener((info, tab) => {
+    api.runtime.onMessage.addListener((m, _sender, reply) => {
+      if (m?.target !== "controller") return undefined;
+      onMessage(m).then((r) => reply(r ?? { ok: true }), (e) => reply({ ok: false, error: e.message }));
+      return true;
+    });
+    api.contextMenus?.onClicked.addListener((info, tab) => {
       if (info.menuItemId === MENU.selection) {
         // selectionText loses line breaks; prefer the page selection when we can read it
         readTab(tab, "selection").then((r) => { if (!r.ok && info.selectionText) speak(info.selectionText); });
       } else if (info.menuItemId === MENU.page) readTab(tab, "page");
       else if (info.menuItemId === MENU.stop) send({ cmd: "stop" });
     });
-    api.commands.onCommand.addListener(async (command, tab) => {
+    api.commands?.onCommand.addListener(async (command, tab) => {
       tab = tab || (await api.tabs.query({ active: true, currentWindow: true }))[0];
       if (command === "read-selection") readTab(tab, "selection");
       else if (command === "read-page") readTab(tab, "page");
@@ -65,11 +72,6 @@ export function createController({ send }) {
         const st = await send({ cmd: "getState" });
         send({ cmd: st?.state === "paused" ? "resume" : "pause" });
       }
-    });
-    api.runtime.onMessage.addListener((m, _sender, reply) => {
-      if (m?.target !== "controller") return undefined;
-      onMessage(m).then((r) => reply(r ?? { ok: true }), (e) => reply({ ok: false, error: e.message }));
-      return true;
     });
   }
 

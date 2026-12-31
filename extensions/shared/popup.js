@@ -7,8 +7,12 @@ const call = (cmd, extra = {}) => api.runtime.sendMessage({ target: "controller"
 
 async function activeTab() {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  return tab;
+  // Firefox for Android shows the popup in a window of its own, which may hold no tab
+  return tab ?? (await api.tabs.query({ active: true }))[0];
 }
+
+// on a phone the popup fills the screen
+api.runtime.getPlatformInfo().then(({ os }) => document.documentElement.classList.toggle("mobile", os === "android"), () => {});
 
 // ---- the document: the text being read, as clickable sentences ------------------------------------------
 let doc = { id: -1, text: "" };
@@ -186,7 +190,7 @@ async function speak() {
   if (r?.ok) return;
   // nothing selected in the page: go on with the text shown here
   if (!editing && U.length) return void seek(Math.max(cur, 0));
-  if (r?.error) $("hint").textContent = r.error === "empty" ? "Няма избран текст." : r.error;
+  if (r?.error) $("hint").textContent = r.error === "empty" ? "Няма избран текст. „Страницата“ чете цялата страница." : r.error;
 }
 
 $("speak").onclick = speak;
@@ -225,7 +229,7 @@ $("font").oninput = () => setFont(Number($("font").value));
 $("smaller").onclick = () => setFont(Number($("font").value) - 1);
 $("bigger").onclick = () => setFont(Number($("font").value) + 1);
 
-const commands = await api.commands.getAll().catch(() => []);
+const commands = (await api.commands?.getAll().catch(() => [])) ?? []; // no commands in Firefox for Android
 const key = (name) => commands.find((c) => c.name === name)?.shortcut;
 if (key("read-selection")) $("hint").textContent = `${key("read-selection")} — чете избрания текст`;
 

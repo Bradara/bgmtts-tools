@@ -1,13 +1,20 @@
 // Load the built extension into Chrome or Firefox (headless) and exercise it through its popup page:
 // model loading, synthesis speed, speaking with events, pause/resume, and (Chrome) the ttsEngine voices
 // as seen by an ordinary web page through speechSynthesis.
-//   node extensions/build.mjs && node scripts/extension_check.mjs [--firefox] [--headful]
+//   node extensions/build.mjs && node scripts/extension_check.mjs [--firefox | --android] [--headful]
+//   --android: desktop Firefox with the APIs that Firefox for Android lacks (contextMenus, commands) taken away
+// FIREFOX_PATH / CHROME_PATH override the browser's location.
 import puppeteer from "puppeteer-core";
 import { fileURLToPath } from "node:url";
-import { cp, appendFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { cp, appendFile, readFile, rm, writeFile } from "node:fs/promises";
 import { extractText } from "../extensions/shared/api.js";
 
-const firefox = process.argv.includes("--firefox");
+const android = process.argv.includes("--android");
+const firefox = android || process.argv.includes("--firefox");
+const windows = process.platform === "win32";
+const FIREFOX = process.env.FIREFOX_PATH || (windows ? "C:/Program Files/Mozilla Firefox/firefox.exe" : "/usr/bin/firefox");
+const CHROME = process.env.CHROME_PATH || (windows ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome");
 const headless = !process.argv.includes("--headful");
 let dist = fileURLToPath(new URL(`../dist/${firefox ? "firefox" : "chrome"}/`, import.meta.url));
 if (firefox) {
@@ -16,18 +23,25 @@ if (firefox) {
   await rm(copy, { recursive: true, force: true });
   await cp(dist, copy, { recursive: true });
   await appendFile(`${copy}background.js`, '\nbrowser.tabs.create({ url: browser.runtime.getURL("popup.html") });\n');
+  if (android) {
+    const manifest = JSON.parse(await readFile(`${copy}manifest.json`, "utf8"));
+    delete manifest.commands;
+    // host access stands in for activeTab, which only a real click on the button grants
+    manifest.permissions = manifest.permissions.filter((p) => p !== "contextMenus").concat("http://127.0.0.1/*");
+    await writeFile(`${copy}manifest.json`, JSON.stringify(manifest));
+  }
   dist = copy;
 }
 
 const browser = await puppeteer.launch(firefox
   ? {
-    browser: "firefox", headless, executablePath: "C:/Program Files/Mozilla Firefox/firefox.exe",
+    browser: "firefox", headless, executablePath: FIREFOX,
     extraPrefsFirefox: { "media.autoplay.default": 0 },
     // extension pages are privileged; WebDriver BiDi may script them only with this variable
     env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
   }
   : {
-    headless, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", enableExtensions: true, pipe: true,
+    headless, executablePath: CHROME, enableExtensions: true, pipe: true,
     args: ["--autoplay-policy=no-user-gesture-required"],
   });
 
@@ -128,6 +142,33 @@ try {
   }));
   check(!view.timeout && view.before.units === 4 && !view.before.editing && view.pos === view.expect && view.after.cur === 2,
     `popup view: ${JSON.stringify(view)}`);
+
+  if (android) {
+    const missing = await page.evaluate(() => !browser.contextMenus && !browser.commands);
+    check(missing, "contextMenus and commands are absent, as in Firefox for Android");
+    const server = createServer((_q, res) => res.setHeader("content-type", "text/html; charset=utf-8")
+      .end("<title>t</title><article><p>Това е текст от страница. Тя се чете на глас.</p></article>"));
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const web = await browser.newPage();
+    await web.goto(`http://127.0.0.1:${server.address().port}/`);
+    const read = await page.evaluate(() => new Promise((resolve) => {
+      const events = [];
+      const listener = (m) => {
+        if (m?.target !== "event" || m.type !== "utt") return;
+        events.push(m.event);
+        if (m.event === "end" || m.event === "error") { browser.runtime.onMessage.removeListener(listener); resolve({ events, text: m.message }); }
+      };
+      browser.runtime.onMessage.addListener(listener);
+      browser.tabs.query({ url: "http://127.0.0.1/*" })
+        .then(([tab]) => globalThis.__bgm.call("readTab", { tab, mode: "page" }))
+        .then((r) => { if (!r?.ok) resolve({ events, error: r }); });
+    }));
+    const doc = await page.evaluate(() => globalThis.__bgm.call("getDoc"));
+    check(read.events[0] === "start" && read.events.at(-1) === "end" && doc.text.startsWith("Това е текст"),
+      `reads a page from the popup: ${JSON.stringify(read)}`);
+    await web.close();
+    server.close();
+  }
 
   // the "read page" extraction on a sample page (the extension injects the same function with activeTab)
   const sample = await browser.newPage();

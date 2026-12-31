@@ -18,6 +18,8 @@
    macOS 13+), което добавя гласовете в System Settings → Accessibility → Spoken Content.
 5. **Android глас** (прототип) — приложение със системна услуга за синтез на говор (`TextToSpeechService`).
    Избира се в Настройки → Достъпност → Синтезиран говор и се ползва от TalkBack, четци на книги, Chrome и др.
+6. **Linux глас** — модул за Speech Dispatcher: гласовете се виждат във Firefox (`speechSynthesis`), Orca, `spd-say`
+   и всяка програма, която говори през Speech Dispatcher.
 
 Всичко работи **локално и офлайн** — текстът не се изпраща към сървър.
 
@@ -119,6 +121,8 @@ android/                      Android глас (прототип, Gradle про�
   app/.../MainActivity.kt     тестов екран (и екран за настройки на двигателя)
 scripts/build_android.mjs     frontend.js → assets (esbuild) + моделите; --check сравнява с core/engine.js
 macos/                        (етап 4)
+linux/                        модул за Speech Dispatcher: sd_bgmtts.py (протокол, синтезът е от windows/host/bgmtts_host.py),
+                              install.sh (за текущия потребител, без root), test_module.py
 third_party/, build/          изтеглени и генерирани файлове, не се пазят в git
 ```
 
@@ -249,6 +253,7 @@ npm run studio            # node scripts/studio.mjs → отваря http://127.
 npm run build:ext            # dist/chrome, dist/firefox, dist/bgmtts-chrome-<v>.zip, dist/bgmtts-firefox-<v>.xpi
 npm run check:ext:chrome     # headless: зареждане, синтез, говорене, пауза, ttsEngine в speechSynthesis
 npm run check:ext:firefox
+npm run check:ext:android    # Firefox без contextMenus и commands, както е под Android
 npm run lint:firefox         # web-ext lint (валидаторът на AMO)
 ```
 
@@ -265,6 +270,8 @@ npm run lint:firefox         # web-ext lint (валидаторът на AMO)
      други машини.
 - **Firefox Developer Edition / Nightly / ESR:** `about:config` → `xpinstall.signatures.required` = `false`, после
   `dist/bgmtts-firefox-<v>.xpi` се инсталира без подпис. Обикновената версия пренебрегва тази настройка.
+- **Firefox за Android:** няма контекстно меню и клавиши. Чете се от менюто на Firefox → „Разширения“ → BGMTTS:
+  „Страницата“ чете страницата, „Прочети“ — избрания текст или текста в полето.
 
 Разширенията могат да стоят до старата инсталация с HTTP сървъра на `127.0.0.1:5005`: имат други ID-та и имена на
 гласовете.
@@ -364,6 +371,33 @@ BGMTTS_KEY_PASSWORD=...
 **Диагностика.** Някои телефони (напр. Honor) не показват логовете на приложенията. Двигателят пише и във
 `files/diag.log`. При debug версия файлът се чете с `adb shell run-as io.github.bradara.bgmtts cat files/diag.log`.
 Проба без системната услуга: `adb shell am start -n io.github.bradara.bgmtts/.MainActivity --ez selftest true`.
+
+## Linux: модул за Speech Dispatcher
+
+```bash
+sudo dnf install python3.14                # Fedora с по-нов Python: onnxruntime още няма пакет за 3.15
+bash linux/install.sh                      # инсталира или обновява; без root
+spd-say -o bgmtts -y 'BGMTTS Симона 3' 'Здравейте!'
+bash linux/install.sh --uninstall
+```
+
+Нужен е Speech Dispatcher 0.11+ (тествано с 0.12.1 от Fedora 45). Инсталаторът прави `~/.local/share/bgmtts-speechd`
+(~300 MB: Python среда и float32 моделите) и добавя отбелязан блок в `~/.config/speech-dispatcher/speechd.conf`. Ако
+файлът липсва, се създава и включва системния. Скриптът се пуска от обикновен терминал, не от
+терминал във Flatpak (напр. във VSCodium).
+
+- **Firefox** показва само гласовете на модула, който е по подразбиране за него. Затова блокът прави BGMTTS такъв само
+  за Firefox, а espeak-ng вече не се вижда в `speechSynthesis` там. `--no-firefox` пропуска тази настройка. След
+  инсталиране Firefox се затваря напълно и се пуска отново. `speechSynthesis.pause()` не работи във Firefox под Linux с
+  никой глас (ограничение на Firefox).
+- **Автоматичен старт:** Speech Dispatcher се пуска при влизане в системата (връзка в
+  `~/.config/systemd/user/default.target.wants`). Иначе тръгва чак когато програма го потърси, и първата страница във
+  Firefox вижда празен списък с гласове, докато той се зареди. `--no-autostart` пропуска това.
+- **Другите програми** остават с досегашния си глас; BGMTTS се избира за български език или по име на модул и глас.
+- **Скорост** −100…100 → 0,5×…2,5× (логаритмично, точно обратното на Firefox). Височината на гласа не се променя.
+- Моделите се зареждат при първия текст (~0,7 s) и остават в паметта (~235 MB); след това първият звук е след ~0,06 s.
+- Лог: `$XDG_RUNTIME_DIR/speech-dispatcher/log/bgmtts.log`. Проверка на инсталирания модул:
+  `~/.local/share/bgmtts-speechd/venv/bin/python linux/test_module.py --installed`
 
 ## Изисквания за разработка
 
