@@ -354,6 +354,10 @@ cd android; .\gradlew testDebugUnitTest assembleRelease             # app/build/
 adb install -r app\build\outputs\apk\release\app-arm64-v8a-release.apk
 ```
 
+**Поверителност.** `onnxruntime-android` носи телеметрия на Microsoft, включена по подразбиране, и достъп до интернет за нея.
+`AndroidManifest.xml` ги маха при сглобяване, а `Engine.kt` задава и `ORT_DISABLE_TELEMETRY=1`. След обновяване на
+библиотеката провери, че `aapt2 dump permissions <apk>` не показва `INTERNET`.
+
 APK-то е отделно за всяка архитектура (~51 MB за arm64, от които ~35 MB са модели). Минимална версия: Android 8.0.
 
 **Подписване.** Release APK-то се подписва с ключа, посочен в `~/.gradle/gradle.properties` (извън репото):

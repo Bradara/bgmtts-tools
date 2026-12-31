@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.os.SystemClock
+import android.system.Os
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -181,6 +182,8 @@ class Engine private constructor(
             fun bytes(name: String) = am.open(name).use { it.readBytes() }
             fun text(name: String) = String(bytes(name), Charsets.UTF_8)
 
+            // before onnxruntime is loaded: no telemetry (the manifest also removes its provider and network access)
+            Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)
             val env = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(min(4, Runtime.getRuntime().availableProcessors()))
